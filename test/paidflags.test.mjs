@@ -1,7 +1,7 @@
 // The eight flags the free answer stopped carrying (is_bot, is_carrier, is_satellite, is_ssh,
 // is_smtp, is_web, is_dns_resolver, is_bittorrent), `asn.type` with them, and `company` and
-// `abuse`: an answer may omit each, a present one is still read for its type, and what an absent
-// one reads as is held at the type `Result` always had.
+// `abuse`: an answer may omit each, a present one is still read for its type, and an absent one
+// reads absent in `Result`: never false, an empty string or an empty object.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,8 +17,6 @@ const OTHER = '9.9.9.9';
 const FLAGS = [
     'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
 ];
-// Typed boolean on `Result`, so an absent one reads false; `isBot` is optional there and reads absent.
-const HELD = FLAGS.filter((flag) => flag !== 'is_bot');
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
@@ -42,22 +40,22 @@ function clientFor(reply, options = {}) {
 
 const lookupReply = (extra) => ([ip]) => served(ip, extra);
 
-test('an answer without the eight flags is read, and what it lacks reads as the type Result has', async () => {
+test('an answer without the eight flags is read, and each reads absent', async () => {
     for (const flag of FLAGS) {
         assert.ok(!(flag in FREE), `the corpus's free answer carries ${flag}`);
     }
     const client = clientFor(lookupReply({}));
     for (const r of [await client.lookup(IP), await client.myIp()]) {
-        assert.ok(!('isBot' in r), 'isBot is absent: not in this plan');
-        for (const flag of HELD) {
-            assert.equal(r[camel(flag)], false, `${flag} is typed boolean, so it reads false`);
+        for (const flag of FLAGS) {
+            assert.ok(!(camel(flag) in r), `${flag} is absent: not in this answer`);
+            assert.equal(r[camel(flag)], undefined, `${flag} is neither false nor null`);
             assert.ok(!(flag in r.raw), `${flag} is not in raw`);
         }
         assert.equal(r.isTor, false);
     }
 });
 
-test('a batch entry without the eight flags is read the same way', async () => {
+test('a batch entry without the eight flags reads each absent', async () => {
     const client = clientFor(([...ips]) => ({
         results: Object.fromEntries(ips.map((ip) => [ip, served(ip)])), errors: {},
     }));
@@ -65,9 +63,8 @@ test('a batch entry without the eight flags is read the same way', async () => {
     for (const ip of [IP, OTHER]) {
         const r = got.get(ip);
         assert.equal(r.ip, ip);
-        assert.ok(!('isBot' in r));
-        for (const flag of HELD) {
-            assert.equal(r[camel(flag)], false, `${ip} ${flag}`);
+        for (const flag of FLAGS) {
+            assert.ok(!(camel(flag) in r), `${ip} ${flag}`);
         }
     }
 });
@@ -104,7 +101,7 @@ test('a flag that is present is still refused when it is no boolean, or null', a
     }
 });
 
-test('a cached answer without the flags reads false from the persistent store as from the network', async () => {
+test('a stored answer without the flags reads each absent, as from the network', async () => {
     const entries = new Map();
     const store = {
         get: (key) => entries.get(key),
@@ -121,9 +118,8 @@ test('a cached answer without the flags reads false from the persistent store as
         },
     });
     const r = await offline.lookup(IP);
-    assert.ok(!('isBot' in r));
-    for (const flag of HELD) {
-        assert.equal(r[camel(flag)], false, flag);
+    for (const flag of FLAGS) {
+        assert.ok(!(camel(flag) in r), flag);
     }
 });
 
@@ -169,18 +165,18 @@ test("a domain's host network may omit its type, and still refuses one that is n
     }
 });
 
-// What `Result` reads for each object the free answer omits: every required member empty.
-const EMPTY = { company: { name: '', domain: '' }, abuse: { email: '' } };
+// The objects the free answer omits.
+const OBJECTS = ['company', 'abuse'];
 
-test('an answer without company and abuse is read, and each reads empty', async () => {
-    for (const member of Object.keys(EMPTY)) {
+test('an answer without company and abuse is read, and each reads absent', async () => {
+    for (const member of OBJECTS) {
         assert.ok(!(member in FREE), `the corpus's free answer carries ${member}`);
         assert.ok(data.lookup.find((c) => c.name === 'free-answer').expect.absent.includes(member), member);
     }
     const client = clientFor(lookupReply({}));
     for (const r of [await client.lookup(IP), await client.myIp()]) {
-        for (const [member, empty] of Object.entries(EMPTY)) {
-            assert.deepEqual(r[member], empty, `${member} is typed as an object, so it reads empty`);
+        for (const member of OBJECTS) {
+            assert.ok(!(member in r), `${member} is absent, never an empty object`);
             assert.ok(!(member in r.raw), `${member} is not in raw`);
         }
         assert.equal(r.hostname, '');
@@ -191,22 +187,18 @@ test('an answer without company and abuse is read, and each reads empty', async 
     }));
     const got = await batch.lookupBatch([IP, OTHER]);
     for (const ip of [IP, OTHER]) {
-        for (const [member, empty] of Object.entries(EMPTY)) {
-            assert.deepEqual(got.get(ip)[member], empty, `${ip} ${member}`);
+        for (const member of OBJECTS) {
+            assert.ok(!(member in got.get(ip)), `${ip} ${member}`);
         }
-    }
-    const [first, second] = [await client.lookup(IP), await client.lookup(IP)];
-    for (const member of Object.keys(EMPTY)) {
-        assert.notEqual(first[member], second[member], `${member} is a fresh object for each answer`);
     }
 });
 
 test('each of company and abuse alone may be absent, and a present one is read as served', async () => {
-    for (const member of Object.keys(EMPTY)) {
+    for (const member of OBJECTS) {
         const other = member === 'company' ? 'abuse' : 'company';
         const r = await clientFor(lookupReply({ [other]: PAID[other] })).lookup(IP);
         assert.deepEqual(r[other], PAID[other], `${other} is read as served`);
-        assert.deepEqual(r[member], EMPTY[member], `${member} reads empty`);
+        assert.ok(!(member in r), `${member} reads absent`);
         assert.deepEqual(r.raw[other], PAID[other]);
     }
     const both = await clientFor(lookupReply({ company: PAID.company, abuse: PAID.abuse })).lookup(IP);
@@ -238,7 +230,7 @@ test('a company or abuse that is present is still refused when null, no object, 
     }
 });
 
-test('a stored answer without company and abuse reads each empty, and a stored one with null is a miss', async () => {
+test('a stored answer without company and abuse reads each absent, and a stored one with null is a miss', async () => {
     const entries = new Map();
     const store = {
         get: (key) => entries.get(key),
@@ -254,8 +246,8 @@ test('a stored answer without company and abuse reads each empty, and a stored o
         },
     });
     const r = await offline.lookup(IP);
-    for (const [member, empty] of Object.entries(EMPTY)) {
-        assert.deepEqual(r[member], empty, member);
+    for (const member of OBJECTS) {
+        assert.ok(!(member in r), member);
     }
 
     const [key] = entries.keys();

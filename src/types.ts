@@ -23,26 +23,17 @@ export type {
 // They stay optional in these types, so such code still compiles; the client
 // still refuses an answer without them.
 
-// Flags the spec made optional in 2026.11.26, when the free answer dropped them. They keep the
-// type they had until the next major, so code that reads them still compiles.
-type HeldFlag = 'is_carrier' | 'is_satellite' | 'is_ssh' | 'is_smtp' | 'is_web' | 'is_dns_resolver'
-    | 'is_bittorrent';
-
 /**
  * The network announcing an address. Every answer carries `country` and `rpki_status`. `type` is a paid
- * plan's: a free answer may omit it, though this type still says `string` until the next major.
+ * plan's, or a free key's full answers': absent from the basics.
  */
-export type Asn = Omit<WireAsn, 'country' | 'rpki_status' | 'type'>
-    & Partial<Pick<WireAsn, 'country' | 'rpki_status'>> & Required<Pick<WireAsn, 'type'>>;
+export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
 
 /**
- * A lookup's answer as it came off the wire. `is_bot` is optional here, and the seven flags after it, `company`
- * and `abuse` are typed as they were until the next major although a free answer omits them: read them from
- * `Result`, where an absent flag is `false` and an absent `company` or `abuse` is empty.
+ * A lookup's answer as it came off the wire. The members the basics lack are optional here and read
+ * absent: the eight flags from `is_bot` on, `company`, `abuse` and `asn.type`.
  */
-export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag | 'company' | 'abuse'>
-    & { asn: Asn } & Partial<Pick<WireLookupResponse, 'is_bot'>>
-    & Required<Pick<WireLookupResponse, HeldFlag | 'company' | 'abuse'>>;
+export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn: Asn };
 
 /** An address the domain resolves to, and the network announcing it. */
 export type DomainHost = Omit<WireDomainHost, 'asn'> & { asn: Asn };
@@ -53,12 +44,12 @@ export type DomainLookupResponse = Omit<WireDomainLookupResponse, 'hosting'> & {
 /**
  * What a lookup answers about one address.
  *
- * An **optional** member is one your plan does not include. It never means "we
- * could not check", so `undefined` and `false` are genuinely different answers:
- * `undefined` is "not in your plan", `false` is "checked, and no". Use
- * `?? false` when you only care whether the address is flagged. The same holds
- * inside `location`, `asn`, `company` and `abuse`, whose paid members are
- * absent from the basics.
+ * An **optional** member is one your plan does not include, or an answer with
+ * the basics leaves out. It never means "we could not check", so `undefined`
+ * and `false` are genuinely different answers: `undefined` is "not in this
+ * answer", `false` is "checked, and no". Use `?? false` when you only care
+ * whether the address is flagged. The same holds for `company` and `abuse`, and
+ * inside `location` and `asn`, whose paid members are absent from the basics.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -86,15 +77,15 @@ export interface Result {
     isAnycast: boolean;
     /**
      * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan or a free key's
-     * full answers. The basics omit them, and they read `false` there rather than absent until the next major.
+     * full answers. The basics omit them, so they read absent there, never `false`.
      */
-    isCarrier: boolean;
-    isSatellite: boolean;
-    isSsh: boolean;
-    isSmtp: boolean;
-    isWeb: boolean;
-    isDnsResolver: boolean;
-    isBittorrent: boolean;
+    isCarrier?: boolean;
+    isSatellite?: boolean;
+    isSsh?: boolean;
+    isSmtp?: boolean;
+    isWeb?: boolean;
+    isDnsResolver?: boolean;
+    isBittorrent?: boolean;
     /**
      * On answers to a key on a paid plan only: `false` while the answer has every
      * field, `true` once the organization's overage cap is reached and the answer
@@ -124,18 +115,12 @@ export interface Result {
 
     location: Location;
     asn: Asn;
-    /**
-     * Who uses the address: a paid plan's or a free key's full answers'. Typed as present until the next
-     * major: the basics omit it and it reads `{ name: '', domain: '' }` there, `raw` showing it was not served.
-     */
-    company: Company;
+    /** Who uses the address: a paid plan's or a free key's full answers'. Absent from the basics. */
+    company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /**
-     * Where to report abuse: a paid plan's or a free key's full answers'. Typed as present until the next
-     * major: the basics omit it and it reads `{ email: '' }` there, `raw` showing it was not served.
-     */
-    abuse: AbuseContact;
+    /** Where to report abuse: a paid plan's or a free key's full answers'. Absent from the basics. */
+    abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
     hostedDomains?: HostedDomains;
@@ -242,21 +227,8 @@ const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof Doma
     cap_reached: 'capReached',
 };
 
-// Typed `boolean` on `Result` until the next major, so an answer without one reads `false`, as every
-// free answer said before 2026-11-26. `raw` still shows what was served.
-const HELD_FLAGS = [
-    'isCarrier', 'isSatellite', 'isSsh', 'isSmtp', 'isWeb', 'isDnsResolver', 'isBittorrent',
-] as const;
-
 export function toResult(body: LookupResponse): Result {
-    const result = renamed<LookupResponse, Result>(body, RESULT_NAMES);
-    for (const flag of HELD_FLAGS) {
-        result[flag] ??= false;
-    }
-    // Typed as objects on `Result` until the next major: an answer without one reads each required member empty.
-    result.company ??= { name: '', domain: '' };
-    result.abuse ??= { email: '' };
-    return result;
+    return renamed<LookupResponse, Result>(body, RESULT_NAMES);
 }
 
 export function toAsnResult(body: AsnLookupResponse): AsnResult {
