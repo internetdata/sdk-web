@@ -4,6 +4,7 @@
 // The package runs here under Node, which has fetch and Web Crypto as a browser
 // does; what only a browser can show is the repo's own browser test.
 
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 import { InternetData } from 'internetdata-web';
@@ -57,4 +58,37 @@ export function requestFacts(args, key) {
         && (url.includes(key) || [...headers.values()].some((v) => v.includes(key)));
     const parsed = new URL(url);
     return { origin: parsed.origin, path: parsed.pathname, carriedKey: carriedKey };
+}
+
+/**
+ * What a keyed lookup came to. The key's organization usually has its day's lookups with every field
+ * spent, so a keyed call EITHER answers with `cap_reached` false OR raises `quota_exceeded` whose
+ * `result` has it true: a caller asserts the relation between the two, never a count or a field set.
+ * `outcome` is the answer, or the error a call raised or a batch held as an entry's value.
+ */
+export function judged(outcome) {
+    if (!(outcome instanceof Error)) {
+        assert.equal(outcome.capReached, false, 'an answer that did not raise says cap_reached is false');
+        assert.equal(outcome.raw.cap_reached, false);
+        return { result: outcome, capped: false };
+    }
+    assert.equal(outcome.kind, 'quota_exceeded', `a keyed lookup failed: ${outcome.message}`);
+    assert.equal(outcome.status, 200, 'a capped answer is served with status 200');
+    assert.equal(outcome.retryable, false);
+    assert.equal(outcome.message, "this organization's lookups with every field are used up; this answer has the basics");
+    assert.equal(outcome.result.capReached, true, 'the error carries the capped answer');
+    assert.equal(outcome.result.raw.cap_reached, true);
+    return { result: outcome.result, capped: true };
+}
+
+/** `judged` for a call: what it answered, or the `quota_exceeded` it raised. */
+export async function outcomeOf(call) {
+    try {
+        return judged(await call());
+    } catch (err) {
+        if (err instanceof Error && err.kind === 'quota_exceeded') {
+            return judged(err);
+        }
+        throw err;
+    }
 }

@@ -87,9 +87,9 @@ export interface Result {
     isDnsResolver?: boolean;
     isBittorrent?: boolean;
     /**
-     * On answers to a key on a paid plan only: `false` while the answer has every
-     * field, `true` once the organization's overage cap is reached and the answer
-     * has the basics. Lookups answered past the cap are not billed.
+     * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
+     * basics, once the organization's lookups with every field are used up. A lookup that would answer
+     * `true` throws `quota_exceeded` and carries the answer as its `result`.
      */
     capReached?: boolean;
 
@@ -158,6 +158,7 @@ export interface AsnResult {
     numDownstreams?: number;
     downstreams?: number[];
     hostedDomains?: AsnHostedDomains;
+    /** `true` on an answer with the basics, which `lookupAsn` throws as `quota_exceeded`, with this as its `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: AsnLookupResponse;
@@ -187,6 +188,7 @@ export interface DomainResult {
     redirects?: DomainRedirects;
     /** The registered domains whose home page links to it. */
     backlinks?: DomainBacklinks;
+    /** `true` on an answer with the basics, which `lookupDomain` throws as `quota_exceeded`, with this as its `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: DomainLookupResponse;

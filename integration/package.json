@@ -9,7 +9,7 @@
         "node": ">=22"
     },
     "dependencies": {
-        "internetdata-web": "^1.0.0"
+        "internetdata-web": "^2.0.0"
     },
     "scripts": {
         "test": "node --test test/*.test.mjs",

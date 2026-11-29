@@ -153,7 +153,11 @@ test('a readable answer still comes back', async () => {
         const call = { lookup: (x) => x.lookup(c.target), lookupAsn: (x) => x.lookupAsn(c.target),
             lookupDomain: (x) => x.lookupDomain(c.target) }[c.call];
         const raw = rawClient(body(JSON.stringify(c.body)));
-        assert.deepEqual((await call(raw.client)).raw, c.body, c.name);
+        // A capped answer is read whole too: it is the raised error's result.
+        const answer = c.expect.raises === undefined
+            ? await call(raw.client)
+            : await call(raw.client).then(() => assert.fail(`${c.name} must raise`), (err) => err.result);
+        assert.deepEqual(answer.raw, c.body, c.name);
         assert.equal(raw.calls.length, 1, c.name);
     }
     // A detail object requires no member: `{}` under a false flag, and whatever it carries.
@@ -219,7 +223,6 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a whois asn of "1"': [look, { ...lookup, whois: { ...lookup.whois, asn: '1' } }],
         'rwhois as {}': [look, { ...lookup, rwhois: {} }],
         'hosted_domains total of 1.5': [look, { ...lookup, hosted_domains: { total: 1.5 } }],
-        'trial_expired as 0': [look, { ...lookup, trial_expired: 0 }],
         'cap_reached as "true"': [look, { ...lookup, cap_reached: 'true' }],
         'myIp with is_web as 0': [(c) => c.myIp(), { ...lookup, is_web: 0 }],
         'num_ips of "1"': [asn, { ...ASN_PAID, num_ips: '1' }],

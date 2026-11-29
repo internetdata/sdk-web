@@ -5,7 +5,9 @@
  * same thing. A rate limit is the API protecting itself and carries
  * `Retry-After`; retrying works. A spent quota carries no such header and
  * retrying will not help until the window rolls over or the limit is raised.
- * The header is the only thing that distinguishes them.
+ * The header is the only thing that distinguishes them. An answer with
+ * `cap_reached: true` is a `quota_exceeded` too, with status 200 and the
+ * answer as `result`.
  */
 export type ErrorKind =
     | 'bad_request'
@@ -16,17 +18,25 @@ export type ErrorKind =
     | 'server_error'
     | 'network';
 
-export class InternetDataError extends Error {
+export class InternetDataError<R = unknown> extends Error {
     readonly kind: ErrorKind;
     readonly status?: number;
     readonly retryAfterSeconds?: number;
+    /**
+     * On a `quota_exceeded` from a capped answer: the answer itself, with the basics, typed as the
+     * call's own (`Result`, `AsnResult` or `DomainResult`). Absent on every other error.
+     */
+    readonly result?: R;
 
-    constructor(kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number) {
+    constructor(
+        kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number, result?: R,
+    ) {
         super(message);
         this.name = 'InternetDataError';
         this.kind = kind;
         this.status = status;
         this.retryAfterSeconds = retryAfterSeconds;
+        this.result = result;
     }
 
     /** Whether retrying this exact request could succeed. */
@@ -94,6 +104,19 @@ export function oauthErrorFrom(
 }
 
 const NO_HEADERS = { get: () => null };
+
+/**
+ * An answer carrying `cap_reached: true`, as the error it raises: the organization's lookups with every
+ * field are used up and the answer has the basics. Status 200, since the API served it; never retried,
+ * and the answer is its `result`.
+ */
+export function cappedError<R>(result: R): InternetDataError<R> {
+    return new InternetDataError<R>(
+        'quota_exceeded',
+        "this organization's lookups with every field are used up; this answer has the basics",
+        200, undefined, result,
+    );
+}
 
 export function errorFromResponse(
     status: number, headers: { get(name: string): string | null }, message?: string,

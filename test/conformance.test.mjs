@@ -17,17 +17,6 @@ const KEY = 'test-key';
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-// The flags the free answer no longer carries that Result types as a plain boolean, so
-// an absent one reads false: held at their public type until the next major. `is_bot` is
-// not here: its Result member is optional, so it reads absent as the corpus asks.
-const HELD_FLAGS = [
-    'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
-];
-
-// `company` and `abuse` are typed as objects on Result, so an absent one reads each required member
-// empty: held at their public type until the next major.
-const HELD_OBJECTS = { company: { name: '', domain: '' }, abuse: { email: '' } };
-
 // A served answer for any address: the free plan's basics, as the corpus spells it.
 const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
 const served = (ip) => ({ ...FREE, ip: ip });
@@ -233,17 +222,42 @@ test('a bogon is answered locally in the full paid shape', async () => {
     assert.equal(stub.calls.length, 0, 'a bogon must not reach the network');
 });
 
-// Absent is "not in your plan", never false or zero, at the top level and inside
-// a shared object alike, but for the members held at their public type; an empty
-// detail object is present.
+// Absent is "not in this answer", never false or zero, at the top level and inside a shared object
+// alike: the held members (the eight flags, `asn.type`, `company` and `abuse`) included, with no
+// exception. An empty detail object is present.
+function checkAnswer(c, expect, r) {
+    for (const [k, v] of Object.entries(expect.present)) {
+        assert.equal(r[camel(k)], v, `${c.name}: ${k} should be ${v}`);
+    }
+    for (const k of expect.objects) {
+        assert.equal(typeof r[camel(k)], 'object', `${c.name}: ${k} must be present`);
+        assert.notEqual(r[camel(k)], null, `${c.name}: ${k} must be present`);
+    }
+    for (const k of expect.empty) {
+        const empty = Array.isArray(c.body[k]) ? [] : {};
+        assert.deepEqual(r[camel(k)], empty, `${c.name}: ${k} must be present and empty`);
+    }
+    for (const k of expect.absent) {
+        assert.ok(!(camel(k) in r), `${c.name}: ${k} must be ABSENT, not false, empty or zero`);
+        assert.equal(r[camel(k)], undefined, `${c.name}: ${k} must read undefined`);
+    }
+    for (const [o, members] of Object.entries(expect.absentIn ?? {})) {
+        for (const k of members) {
+            assert.ok(!(k in r[camel(o)]), `${c.name}: ${o}.${k} must be ABSENT, not empty or zero`);
+        }
+    }
+}
+
+const LOOKUP_CALLS = {
+    lookup: [(c, target) => c.lookup(target), (target) => `/${target}`],
+    lookupAsn: [(c, target) => c.lookupAsn(target), (target) => `/asn/${target}`],
+    lookupDomain: [(c, target) => c.lookupDomain(target), (target) => `/domain/${target}`],
+};
+
 test('a lookup keeps absent apart from false across every plan shape', async () => {
-    const calls = {
-        lookup: [(c, target) => c.lookup(target), (target) => `/${target}`],
-        lookupAsn: [(c, target) => c.lookupAsn(target), (target) => `/asn/${target}`],
-        lookupDomain: [(c, target) => c.lookupDomain(target), (target) => `/domain/${target}`],
-    };
-    for (const c of data.lookup) {
-        const [invoke, path] = calls[c.call];
+    let answered = 0;
+    for (const c of data.lookup.filter((l) => l.expect.raises === undefined)) {
+        const [invoke, path] = LOOKUP_CALLS[c.call] ?? [];
         assert.ok(invoke !== undefined, `the corpus adds ${c.call} and this suite does not drive it`);
         const stub = stubFetch({ status: c.status, body: c.body });
         const client = new InternetData({ fetch: stub.fetch });
@@ -251,34 +265,81 @@ test('a lookup keeps absent apart from false across every plan shape', async () 
 
         assert.equal(new URL(stub.calls[0].url).pathname, path(c.target), c.name);
         assert.deepEqual(r.raw, c.body, `${c.name}: raw is the wire answer`);
-        for (const [k, v] of Object.entries(c.expect.present)) {
-            assert.equal(r[camel(k)], v, `${c.name}: ${k} should be ${v}`);
-        }
-        for (const k of c.expect.objects) {
-            assert.equal(typeof r[camel(k)], 'object', `${c.name}: ${k} must be present`);
-            assert.notEqual(r[camel(k)], null, `${c.name}: ${k} must be present`);
-        }
-        for (const k of c.expect.empty) {
-            const empty = Array.isArray(c.body[k]) ? [] : {};
-            assert.deepEqual(r[camel(k)], empty, `${c.name}: ${k} must be present and empty`);
-        }
-        for (const k of c.expect.absent) {
-            if (HELD_FLAGS.includes(k)) {
-                assert.equal(r[camel(k)], false, `${c.name}: ${k} is typed boolean, so an absent one reads false`);
-                assert.ok(!(k in r.raw), `${c.name}: ${k} must be absent from raw`);
-            } else if (k in HELD_OBJECTS) {
-                assert.deepEqual(r[k], HELD_OBJECTS[k], `${c.name}: ${k} is typed as an object, so an absent one reads empty`);
-                assert.ok(!(k in r.raw), `${c.name}: ${k} must be absent from raw`);
-            } else {
-                assert.ok(!(camel(k) in r), `${c.name}: ${k} must be ABSENT, not false or zero`);
-            }
-        }
-        for (const [o, members] of Object.entries(c.expect.absentIn ?? {})) {
-            for (const k of members) {
-                assert.ok(!(k in r[camel(o)]), `${c.name}: ${o}.${k} must be ABSENT, not empty or zero`);
-            }
-        }
+        checkAnswer(c, c.expect, r);
+        answered++;
     }
+    assert.ok(answered >= 9, 'the corpus no longer holds an answered lookup');
+});
+
+// An answer with cap_reached true raises quota_exceeded, never retried, status 200, with the answer as
+// its result: the lookups, myIp with a key, and the AS and domain lookups, fresh or from the cache.
+test('a capped answer raises quota_exceeded carrying the answer, each time it is asked', async () => {
+    const capped = data.lookup.filter((l) => l.expect.raises !== undefined);
+    assert.ok(capped.length >= 5, 'the corpus no longer holds a capped lookup');
+    for (const c of capped) {
+        const [invoke, path] = LOOKUP_CALLS[c.call] ?? [];
+        assert.ok(invoke !== undefined, `the corpus adds ${c.call} and this suite does not drive it`);
+        assert.equal(c.body.cap_reached, true, `${c.name}: the corpus serves a capped answer`);
+        // Retries on: a raise that were retryable would send more than one request.
+        const stub = stubFetch({ status: c.status, body: c.body });
+        const client = new InternetData({ apiKey: KEY, fetch: stub.fetch, retries: 2 });
+        const want = c.expect.raises;
+
+        const repeat = c.repeat ?? 1;
+        for (let i = 0; i < repeat; i++) {
+            let seen;
+            await assert.rejects(() => invoke(client, c.target), (err) => {
+                seen = err;
+                return true;
+            }, `${c.name}: call ${i + 1} must raise`);
+            assert.ok(seen instanceof InternetDataError, `${c.name}: wrong error type`);
+            assert.equal(seen.kind, want.kind, c.name);
+            assert.equal(seen.retryable, want.retryable, `${c.name}: retryable`);
+            assert.equal(seen.status, want.status, `${c.name}: status`);
+            assert.equal(seen.message, want.message, `${c.name}: message`);
+            assert.equal(new URL(stub.calls[0].url).pathname, path(c.target), c.name);
+            assert.ok(seen.result !== undefined, `${c.name}: the error carries the answer`);
+            assert.deepEqual(seen.result.raw, c.body, `${c.name}: result.raw is the wire answer`);
+            checkAnswer(c, c.expect.result, seen.result);
+        }
+        assert.equal(stub.calls.length, c.expect.httpRequests ?? 1, `${c.name}: requests that reached the stub`);
+    }
+});
+
+// myIp is the same answer for the visitor's own address, uncached: every call asks and raises.
+test('myIp with a key raises on a capped answer, and a keyless answer never does', async () => {
+    const c = data.lookup.find((l) => l.name === 'cap-reached-answer');
+    const stub = stubFetch({ body: c.body });
+    const client = new InternetData({ apiKey: KEY, fetch: stub.fetch, retries: 2 });
+    for (let i = 1; i <= 2; i++) {
+        await assert.rejects(() => client.myIp(), (err) => {
+            assert.equal(err.kind, 'quota_exceeded');
+            assert.equal(err.retryable, false);
+            assert.equal(err.status, 200);
+            assert.equal(err.message, c.expect.raises.message);
+            checkAnswer(c, c.expect.result, err.result);
+            return true;
+        });
+        assert.equal(stub.calls.length, i, 'myIp is never cached, and a raise is never retried');
+    }
+    const free = data.lookup.find((l) => l.name === 'free-answer');
+    const keyless = new InternetData({ fetch: stubFetch({ body: free.body }).fetch });
+    assert.equal((await keyless.myIp()).capReached, undefined);
+    assert.equal((await keyless.lookup('146.70.116.130')).isTor, false);
+});
+
+// No client option turns the raise off, and a bogon, which carries no flag, never raises.
+test('no option turns the raise off, and a bogon never raises', async () => {
+    const c = data.lookup.find((l) => l.name === 'cap-reached-answer');
+    for (const options of [{ cache: false }, { cache: { ttlMs: 1000 } }, { retries: 0 }, { concurrency: 1 }]) {
+        const stub = stubFetch({ body: c.body });
+        const client = new InternetData({ apiKey: KEY, fetch: stub.fetch, ...options });
+        await assert.rejects(() => client.lookup(c.target), (err) => err.kind === 'quota_exceeded');
+    }
+    const stub = stubFetch({ body: c.body });
+    const client = new InternetData({ apiKey: KEY, fetch: stub.fetch });
+    assert.equal((await client.lookup('10.0.0.1')).isBogon, true);
+    assert.equal(stub.calls.length, 0);
 });
 
 test('batch dedupes, short-circuits bogons and keys by address', async () => {
@@ -306,6 +367,43 @@ test('one bad address does not lose the rest of the batch', async () => {
         assert.equal(got.get(k).kind, c.expect.errorKinds[k], `${k} should be ${c.expect.errorKinds[k]}`);
     }
     assert.equal(got.get('1.1.1.1').isTor, false, 'the good address still answered');
+});
+
+// An entry answered with cap_reached true is that entry's quota_exceeded, carrying its answer; the
+// others are answered and the batch returns. From the cache it raises again with no request.
+test('a capped batch entry raises and the batch returns, fresh or from the cache', async () => {
+    for (const name of ['a-capped-entry-raises-and-the-batch-returns', 'a-capped-entry-cache-hit-raises-again']) {
+        const c = data.batch.find((b) => b.name === name);
+        const routes = Object.fromEntries(Object.entries(c.serve).map(([ip, body]) => [ip, { body: body }]));
+        for (const ip of c.input) {
+            routes[ip] ??= { body: served(ip) };
+        }
+        const stub = routedFetch(routes);
+        const client = new InternetData({ fetch: stub.fetch, retries: 2 });
+
+        for (let i = 0; i < (c.repeat ?? 1); i++) {
+            const got = await client.lookupBatch(c.input);
+            assert.deepEqual([...got.keys()], c.expect.keys, `${name}: call ${i + 1}`);
+            for (const ip of c.input.filter((k) => !c.expect.errorKeys.includes(k))) {
+                assert.equal(got.get(ip).ip, ip, `${name}: ${ip} still answered`);
+                assert.ok(!(got.get(ip) instanceof Error), `${name}: ${ip} must not raise`);
+            }
+            for (const ip of c.expect.errorKeys) {
+                const err = got.get(ip);
+                const want = c.expect.errorRaises[ip];
+                assert.ok(err instanceof InternetDataError, `${name}: ${ip} should carry its error`);
+                assert.equal(err.kind, c.expect.errorKinds[ip], `${name}: ${ip}`);
+                assert.equal(err.retryable, want.retryable, `${name}: ${ip} retryable`);
+                assert.equal(err.status, want.status, `${name}: ${ip} status`);
+                assert.equal(err.message, want.message, `${name}: ${ip} message`);
+                assert.deepEqual(err.result.raw, c.serve[ip], `${name}: ${ip} result is the entry's answer`);
+                for (const [k, v] of Object.entries(c.expect.errorResults[ip].present)) {
+                    assert.equal(err.result[camel(k)], v, `${name}: ${ip} result ${k}`);
+                }
+            }
+        }
+        assert.equal(stub.calls.length, c.expect.httpRequests, `${name}: requests that reached the stub`);
+    }
 });
 
 test('a cache hit issues no second request', async () => {

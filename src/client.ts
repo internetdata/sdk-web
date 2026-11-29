@@ -11,7 +11,7 @@ import type {
 } from './generated/types.gen.js';
 
 import { bogonResult, isAddress, isBogon, unmapped } from './bogon.js';
-import { errorFromEntry, InternetDataError } from './errors.js';
+import { cappedError, errorFromEntry, InternetDataError } from './errors.js';
 import { OauthApi } from './oauth.js';
 import { isAsnLookup, isBatch, isBatchError, isDomainLookup, isEntitlement, isLookup } from './shapes.js';
 import { isCacheStore, lifeMs, storeScope, StoreTier, type CacheStore } from './store.js';
@@ -38,7 +38,7 @@ export interface CacheOptions {
     max?: number;
     /**
      * How long an answer stays fresh, in whole milliseconds from 1. Default 1 hour. An answer
-     * marked `trialExpired` or `capReached` stays a minute at most.
+     * marked `capReached` stays a minute at most, and each hit throws `quota_exceeded` again.
      */
     ttlMs?: number;
     /**
@@ -209,6 +209,14 @@ export class InternetData {
      * With `userAgent`, the answer is cached, stored and shared on the address and
      * that agent together: apart from the address's plain answer and from another
      * agent's. A bogon's answer carries no `userAgent`.
+     *
+     * An answer with `capReached` true, the basics a key gets once its organization's
+     * lookups with every field are used up, is thrown as `quota_exceeded`, never
+     * retried, with the answer as its `result`: a catch still has the basics. It is
+     * cached for a minute at most, and each hit throws again.
+     *
+     * @throws InternetDataError with the answer as `result` when the kind is
+     * `quota_exceeded` and `status` is 200.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
@@ -226,11 +234,11 @@ export class InternetData {
             return bogonResult(addr);
         }
         if (this.cache === null) {
-            return this.serve(addr, agent, options);
+            return capped(await this.serve(addr, agent, options));
         }
-        return (await this.cache.fetch(cacheKey(addr, agent), {
+        return capped((await this.cache.fetch(cacheKey(addr, agent), {
             context: () => this.answer(addr, agent, options),
-        }))!;
+        }))!);
     }
 
     // A miss in memory: the store's answer if it holds one, else the API's, kept.
@@ -266,18 +274,18 @@ export class InternetData {
      * Deliberately NOT cached. The cache is keyed by address, and which
      * address this is IS the question: a device that moves between networks
      * would otherwise be told where it used to be. `userAgent` is sent as
-     * `lookup` sends it.
+     * `lookup` sends it. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
      */
     async myIp(options: LookupOptions = {}): Promise<Result> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         const retries = checkRetries(options.retries) ?? this.retries;
         const agent = checkUserAgent(options.userAgent);
-        return withRetry(retries, async () => {
+        return capped(await withRetry(retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupMyIp({
                 client: this.client, signal: signal, ...agentQuery(agent),
             }));
             return toResult(readable<LookupResponse>(res, isLookup));
-        });
+        }));
     }
 
     /**
@@ -286,16 +294,16 @@ export class InternetData {
      * every prefix it announces.
      *
      * Sent as given and not cached. The API refuses a number it cannot read as
-     * `bad_request`.
+     * `bad_request`. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
      */
     async lookupAsn(asn: number, options: CallOptions = {}): Promise<AsnResult> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
-        return withRetry(checkRetries(options.retries) ?? this.retries, async () => {
+        return capped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupAsn({
                 client: this.client, path: { asn: String(asn) }, signal: signal,
             }));
             return toAsnResult(readable<AsnLookupResponse>(res, isAsnLookup));
-        });
+        }));
     }
 
     /**
@@ -305,16 +313,16 @@ export class InternetData {
      * disposable email domain.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
-     * `bad_request`.
+     * `bad_request`. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
-        return withRetry(checkRetries(options.retries) ?? this.retries, async () => {
+        return capped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupDomain({
                 client: this.client, path: { domain: domain }, signal: signal,
             }));
             return toDomainResult(readable<DomainLookupResponse>(res, isDomainLookup));
-        });
+        }));
     }
 
     /**
@@ -359,7 +367,10 @@ export class InternetData {
      * to line two lists up. An address that fails carries its error as its value,
      * so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered,
-     * and a chunk that fails as a whole marks every address in it. A per-call
+     * and a chunk that fails as a whole marks every address in it. An entry with
+     * `capReached` true is `quota_exceeded` the way a lookup's is, fresh or from
+     * the cache: its value is that error, carrying the entry's answer as `result`,
+     * and the batch still returns. A per-call
      * `concurrency` below 1 is refused as `bad_request` before anything is sent.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
      * answer keyed as you passed it. The batch endpoint needs a paid plan:
@@ -376,7 +387,7 @@ export class InternetData {
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
-    ): Promise<Map<string, Result | InternetDataError>> {
+    ): Promise<Map<string, Result | InternetDataError<Result>>> {
         const concurrency = checkConcurrency(options.concurrency);
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
@@ -452,7 +463,7 @@ export class InternetData {
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
         // what they passed in.
-        return new Map(asked.map((ip) => [ip, out.get(unmapped(ip))!]));
+        return new Map(asked.map((ip) => [ip, entryOf(out.get(unmapped(ip))!)]));
     }
 
     // The addresses this batch leads that the store does not hold, in the order
@@ -520,6 +531,24 @@ export class InternetData {
     }
 }
 
+// What a lookup does with a capped answer: throws it as `quota_exceeded`, the answer its `result`.
+// Applied where an answer leaves the client, so a fresh one, a hit and a waiter's each throw.
+function capped<R extends { capReached?: boolean }>(result: R): R {
+    if (result.capReached === true) {
+        throw cappedError(result);
+    }
+    return result;
+}
+
+// A batch entry's value: its answer, or the error it raises, as a failing address's is. Any other
+// error carries no `result`, so it reads as the one typed with it.
+function entryOf(value: Result | InternetDataError): Result | InternetDataError<Result> {
+    if (value instanceof InternetDataError) {
+        return value as InternetDataError<Result>;
+    }
+    return value.capReached === true ? cappedError(value) : value;
+}
+
 interface Deferred<T> {
     promise: Promise<T>;
     resolve(value: T): void;
@@ -576,7 +605,7 @@ function apexOf(baseUrl: string): string {
 /**
  * A cache size or TTL refused where it is set, `null` reading as unset. lru-cache
  * reads a zero or NaN TTL as none, which would keep every answer for good, one
- * marked `trialExpired` included, and a zero size as no bound; anything else not whole it throws
+ * marked `capReached` included, and a zero size as no bound; anything else not whole it throws
  * a bare TypeError for.
  */
 function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefined): number | undefined {

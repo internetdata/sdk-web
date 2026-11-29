@@ -1,6 +1,6 @@
-// A spent trial's or a reached cap's answer ends with a new UTC month or a raised
-// cap, so it is cached for a minute at most, in memory and in a store, rather than
-// for the client's TTL.
+// A capped answer ends with a new UTC day or a raised cap, so it is cached for a
+// minute at most, in memory and in a store, rather than for the client's TTL, and
+// each hit raises quota_exceeded again.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,9 +18,8 @@ const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
 
 const FLAGS = {
     '45.83.91.1': {},
-    '45.83.91.2': { trial_expired: false, cap_reached: false },
-    '45.83.91.3': { trial_expired: true },
-    '45.83.91.4': { cap_reached: true },
+    '45.83.91.2': { cap_reached: false },
+    '45.83.91.3': { cap_reached: true },
 };
 
 // Answers a lookup and a batch with each address's flags, counting requests.
@@ -54,9 +53,7 @@ const CASES = [
     ['45.83.91.1', HOUR, HOUR],
     ['45.83.91.2', HOUR, HOUR],
     ['45.83.91.3', HOUR, MINUTE],
-    ['45.83.91.4', HOUR, MINUTE],
     ['45.83.91.3', 5000, 5000],
-    ['45.83.91.4', 5000, 5000],
     ['45.83.91.1', 5000, 5000],
 ];
 
@@ -66,8 +63,9 @@ for (const how of ['lookup', 'lookupBatch']) {
             const store = recordingStore();
             const client = new InternetData({ fetch: api().fetch, cache: { ttlMs: ttlMs, store: store } });
 
+            // A capped answer raises, and is cached all the same.
             if (how === 'lookup') {
-                await client.lookup(ip);
+                await client.lookup(ip).catch((err) => assert.equal(err.kind, 'quota_exceeded'));
             } else {
                 await client.lookupBatch([ip, '45.83.91.1']);
             }
@@ -79,15 +77,48 @@ for (const how of ['lookup', 'lookupBatch']) {
     });
 }
 
-test('a reduced answer is still cached, so a repeat sends nothing', async () => {
+test('a capped answer is still cached, so a repeat sends nothing and raises again', async () => {
     const server = api();
     const client = new InternetData({ fetch: server.fetch });
 
-    await client.lookup('45.83.91.3');
-    const again = await client.lookup('45.83.91.3');
+    const raised = [];
+    for (let i = 0; i < 2; i++) {
+        await assert.rejects(() => client.lookup('45.83.91.3'), (err) => {
+            raised.push(err);
+            return true;
+        });
+    }
 
-    assert.equal(again.trialExpired, true);
     assert.equal(server.state.requests, 1);
+    assert.equal(raised[0].kind, 'quota_exceeded');
+    assert.equal(raised[1].kind, 'quota_exceeded');
+    assert.equal(raised[1].result.capReached, true);
+    assert.notEqual(raised[0], raised[1], 'each hit raises its own error');
+});
+
+// A capped answer a store holds raises as a fresh one does, and is never handed back as an answer.
+test('a capped answer read from the store raises again', async () => {
+    const entries = new Map();
+    const store = {
+        get: (key) => entries.get(key),
+        set: (key, result) => {
+            entries.set(key, structuredClone(result));
+        },
+    };
+    await new InternetData({ fetch: api().fetch, cache: { store: store } }).lookup('45.83.91.3').catch(() => undefined);
+    assert.equal(entries.size, 1);
+
+    const offline = new InternetData({
+        cache: { store: store },
+        fetch: () => {
+            throw new Error('the stored answer was not used');
+        },
+    });
+    await assert.rejects(() => offline.lookup('45.83.91.3'), (err) => {
+        assert.equal(err.kind, 'quota_exceeded');
+        assert.equal(err.result.capReached, true);
+        return true;
+    });
 });
 
 // lru-cache reads a zero or NaN TTL as none, so a reduced answer would stay for good.

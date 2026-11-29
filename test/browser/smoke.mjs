@@ -27,6 +27,9 @@ const CORPUS = JSON.parse(readFileSync(join(ROOT, 'testdata/testdata.json'), 'ut
 // A served answer for any address: the free plan's basics, as the corpus spells it.
 const FREE = CORPUS.lookup.find((c) => c.name === 'free-answer').body;
 const served = (ip) => ({ ...FREE, ip: ip });
+// An address a key past its allowance is answered the basics for, with cap_reached true.
+const CAPPED = '146.70.116.200';
+const capped = (ip) => ({ ...served(ip), cap_reached: true });
 const ASN = CORPUS.lookup.find((c) => c.name === 'asn-free-answer').body;
 const DOMAIN = CORPUS.lookup.find((c) => c.name === 'domain-free-answer').body;
 // An origin that is not a secure context: plain http on a name that is not loopback.
@@ -115,12 +118,12 @@ test('a keyless lookup and myIp are served, with no Authorization header', async
         const me = await client.myIp();
         return {
             ip: result.ip, isTor: result.isTor, isBogon: result.isBogon, country: result.location.country,
-            me: me.ip, meTor: me.isTor, company: result.company, abuse: result.abuse,
+            me: me.ip, meTor: me.isTor, company: 'company' in result, abuse: 'abuse' in result,
         };
     }, API);
     assert.deepEqual(got, {
         ip: '146.70.116.130', isTor: false, isBogon: false, country: 'AT', me: '203.0.113.9', meTor: false,
-        company: { name: '', domain: '' }, abuse: { email: '' },
+        company: false, abuse: false,
     });
     const sent = requests.slice(asked);
     assert.deepEqual(sent.map((r) => `${r.method} ${r.path}`), ['GET /146.70.116.130', 'GET /myip']);
@@ -195,6 +198,34 @@ test('a 429 reads its exposed Retry-After as a throttle', async () => {
         }
     }, API);
     assert.deepEqual(got, { kind: 'rate_limited', retryAfterSeconds: 7, status: 429 });
+});
+
+// The basics a key gets past its allowance carry cap_reached: the call raises quota_exceeded, and a catch
+// in the page reads the answer off the error, a batch entry's included.
+test('a capped answer raises quota_exceeded in the page, carrying the basics', async () => {
+    const asked = requests.length;
+    const got = await page.evaluate(async (api) => {
+        const { InternetData, InternetDataError } = await import('/dist/index.js');
+        const client = new InternetData({ baseUrl: api, apiKey: 'pk_smoke', cache: false, retries: 2 });
+        const read = (err) => ({
+            error: err instanceof InternetDataError, kind: err.kind, retryable: err.retryable, status: err.status,
+            ip: err.result.ip, capReached: err.result.capReached, isTor: err.result.isTor, isVpn: 'isVpn' in err.result,
+        });
+        let single;
+        try {
+            await client.lookup('146.70.116.200');
+        } catch (err) {
+            single = read(err);
+        }
+        const batch = await client.lookupBatch(['146.70.116.200', '146.70.116.130']);
+        return { single: single, entry: read(batch.get('146.70.116.200')), other: batch.get('146.70.116.130').ip };
+    }, API);
+    const raised = {
+        error: true, kind: 'quota_exceeded', retryable: false, status: 200, ip: '146.70.116.200', capReached: true,
+        isTor: false, isVpn: false,
+    };
+    assert.deepEqual(got, { single: raised, entry: raised, other: '146.70.116.130' });
+    assert.deepEqual(requests.slice(asked).map((r) => `${r.method} ${r.path}`), ['GET /146.70.116.200', 'POST /batch']);
 });
 
 test('createPkce and pkceChallenge run on Web Crypto', async () => {
@@ -278,8 +309,8 @@ test('PKCE in a page served over plain http is refused as bad_request', async ()
 });
 
 test('every request the client made stayed inside the CORS policy, and nothing else left', () => {
-    // The nine the tests above make, each once: nothing retried or sent twice.
-    assert.equal(requests.length, 9, requests.map((r) => `${r.method} ${r.path}`).join(', '));
+    // The eleven the tests above make, each once: nothing retried or sent twice.
+    assert.equal(requests.length, 11, requests.map((r) => `${r.method} ${r.path}`).join(', '));
     for (const r of requests) {
         const extra = Object.keys(r.headers)
             .filter((name) => !ADMITTED.has(name) && !name.startsWith('sec-') && !name.startsWith('proxy-'));
@@ -305,7 +336,7 @@ async function answer(route) {
     });
     if (request.method() === 'POST' && url.pathname === '/batch') {
         const ips = JSON.parse(request.postData()).ips;
-        const results = Object.fromEntries(ips.map((ip) => [ip, served(ip)]));
+        const results = Object.fromEntries(ips.map((ip) => [ip, ip === CAPPED ? capped(ip) : served(ip)]));
         return json(200, { results: results, errors: {} });
     }
     if (request.method() === 'POST' && url.pathname === '/oauth/token') {
@@ -324,6 +355,9 @@ async function answer(route) {
     }
     if (url.pathname === '/9.9.9.9') {
         return json(429, { error: 'rate limit exceeded' }, { 'retry-after': '7' });
+    }
+    if (url.pathname === `/${CAPPED}`) {
+        return json(200, capped(CAPPED));
     }
     if (/^\/146\.70\.116\.\d+$/.test(url.pathname)) {
         return json(200, served(url.pathname.slice(1)));
