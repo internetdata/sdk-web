@@ -96,11 +96,6 @@ export interface Result {
     isDnsResolver: boolean;
     isBittorrent: boolean;
     /**
-     * On answers to a key on the free plan only: `false` while the organization's
-     * full answers for the UTC day last, `true` once they are used and the answer has the basics.
-     */
-    trialExpired?: boolean;
-    /**
      * On answers to a key on a paid plan only: `false` while the answer has every
      * field, `true` once the organization's overage cap is reached and the answer
      * has the basics. Lookups answered past the cap are not billed.
@@ -178,7 +173,6 @@ export interface AsnResult {
     numDownstreams?: number;
     downstreams?: number[];
     hostedDomains?: AsnHostedDomains;
-    trialExpired?: boolean;
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: AsnLookupResponse;
@@ -208,7 +202,6 @@ export interface DomainResult {
     redirects?: DomainRedirects;
     /** The registered domains whose home page links to it. */
     backlinks?: DomainBacklinks;
-    trialExpired?: boolean;
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: DomainLookupResponse;
@@ -223,7 +216,7 @@ const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> =
     is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_pubproxy: 'isPubproxy',
     is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast', is_carrier: 'isCarrier',
     is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
-    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', trial_expired: 'trialExpired',
+    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot',
     cap_reached: 'capReached', bot: 'bot', user_agent: 'userAgent',
     vpn: 'vpn', tor: 'tor', relay: 'relay', resproxy: 'resproxy', dcproxy: 'dcproxy', mobproxy: 'mobproxy',
     pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier', satellite: 'satellite', ssh: 'ssh',
@@ -238,14 +231,14 @@ const ASN_RESULT_NAMES: Record<keyof AsnLookupResponse, Exclude<keyof AsnResult,
     rpki_valid: 'rpkiValid', rpki_invalid: 'rpkiInvalid', rpki_not_found: 'rpkiNotFound', whois: 'whois',
     prefixes: 'prefixes', rank: 'rank', tier1: 'tier1', num_upstreams: 'numUpstreams', upstreams: 'upstreams',
     num_peers: 'numPeers', peers: 'peers', num_downstreams: 'numDownstreams', downstreams: 'downstreams',
-    hosted_domains: 'hostedDomains', trial_expired: 'trialExpired', cap_reached: 'capReached',
+    hosted_domains: 'hostedDomains', cap_reached: 'capReached',
 };
 
 const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof DomainResult, 'raw'>> = {
     domain: 'domain', is_registered: 'isRegistered', is_disposable: 'isDisposable', has_a: 'hasA',
     has_aaaa: 'hasAaaa', has_mx: 'hasMx', has_ns: 'hasNs', has_cname: 'hasCname', dns: 'dns',
     ip_ranges: 'ipRanges', disposable: 'disposable', hosting: 'hosting', cohosted_domains: 'cohostedDomains',
-    web: 'web', redirects: 'redirects', backlinks: 'backlinks', trial_expired: 'trialExpired',
+    web: 'web', redirects: 'redirects', backlinks: 'backlinks',
     cap_reached: 'capReached',
 };
 
