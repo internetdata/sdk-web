@@ -102,8 +102,8 @@ test('dist loads as a module in a page, with nothing of Node to lean on', async 
         };
     });
     assert.deepEqual(loaded.exports, [
-        'DEFAULT_BASE_URL', 'InternetData', 'InternetDataError', 'OauthAccessDeniedError', 'OauthApi', 'OauthError',
-        'OauthExpiredTokenError', 'isBogon',
+        'CappedAnswerError', 'DEFAULT_BASE_URL', 'InternetData', 'InternetDataError', 'OauthAccessDeniedError',
+        'OauthApi', 'OauthError', 'OauthExpiredTokenError', 'isBogon',
     ]);
     assert.equal(loaded.process, 'undefined');
     assert.equal(loaded.secure, true);

@@ -89,7 +89,7 @@ export interface Result {
     /**
      * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
      * basics, once the organization's lookups with every field are used up. A lookup that would answer
-     * `true` throws `quota_exceeded` and carries the answer as its `result`.
+     * `true` throws `quota_exceeded` (a `CappedAnswerError`) and carries the answer as its `result`.
      */
     capReached?: boolean;
 

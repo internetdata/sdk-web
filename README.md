@@ -64,16 +64,16 @@ An extension can sign its user in rather than ask them to paste a key: see Sign 
 
 ### When the lookups with every field are used up
 
-A key's organization gets every field on a free key's first lookups each UTC day, or up to a paid plan's quota and overage cap. Past that the API keeps answering with the basics and `capReached: true`, and the library does not let your code carry on as if the answer were whole: the call throws `quota_exceeded`, status 200, never retried, with the answer as the error's `result`. Catch it to carry on with the basics:
+A key's organization gets every field on a free key's first lookups each UTC day, or up to a paid plan's quota and overage cap. Past that the API keeps answering with the basics and `capReached: true`, and the library does not let your code carry on as if the answer were whole: the call throws a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded`, status 200, never retried, with the answer as the error's `result`, always present. Catch it to carry on with the basics:
 
 ```js
-import { InternetData, InternetDataError } from 'internetdata-web';
+import { CappedAnswerError, InternetData } from 'internetdata-web';
 
 try {
     const result = await client.lookup('146.70.116.130');
     console.log(result.isVpn);
 } catch (err) {
-    if (err instanceof InternetDataError && err.kind === 'quota_exceeded' && err.result !== undefined) {
+    if (err instanceof CappedAnswerError) {
         // This organization's lookups with every field are used up; err.result has the basics.
         console.log(err.result.location.country);
     } else {
@@ -82,7 +82,7 @@ try {
 }
 ```
 
-`myIp`, `lookupAsn` and `lookupDomain` throw it the same way, and no client option turns it off. In a batch the capped address's value is that error and the rest of the batch is answered. A call without a key, and a private or reserved address, never throw it: neither carries `capReached`. A capped answer is cached for a minute at most, and every hit throws again.
+`myIp`, `lookupAsn` and `lookupDomain` throw it the same way, its `result` the call's own answer, and no client option turns it off. A `quota_exceeded` 429, a call without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. In a batch the capped address's value is that error and the rest of the batch is answered. A call without a key, and a private or reserved address, never throw it: neither carries `capReached`. A capped answer is cached for a minute at most, and every hit throws again.
 
 ### An AS or a domain
 

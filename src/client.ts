@@ -211,12 +211,13 @@ export class InternetData {
      * agent's. A bogon's answer carries no `userAgent`.
      *
      * An answer with `capReached` true, the basics a key gets once its organization's
-     * lookups with every field are used up, is thrown as `quota_exceeded`, never
-     * retried, with the answer as its `result`: a catch still has the basics. It is
+     * lookups with every field are used up, is thrown as `quota_exceeded`, a
+     * `CappedAnswerError`, never retried, with the answer as its `result`: a catch
+     * still has the basics. It is
      * cached for a minute at most, and each hit throws again.
      *
-     * @throws InternetDataError with the answer as `result` when the kind is
-     * `quota_exceeded` and `status` is 200.
+     * @throws CappedAnswerError, an `InternetDataError` of kind `quota_exceeded` and
+     * `status` 200, with the answer as `result`.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
