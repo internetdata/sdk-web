@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.1.0 - 2026-11-29
+
+### Features
+
+- Export CappedAnswerError, the error a capped answer raises: an InternetDataError of kind quota_exceeded whose result is always present and typed as the call's answer, so a catch can name it ([`d315823`](https://github.com/internetdata/sdk-web/commit/d3158239e809f79bd3550907aa7637a75bcdd3bd))
+
+### Fixes
+
+- Spec 2026.11.29: the account endpoints take an OAuth token, members typed ([`a2a3450`](https://github.com/internetdata/sdk-web/commit/a2a3450d10d8972fa8f420363de58ce4f73be996))
+
 ## 2.0.0 - 2026-11-29
 
 ### Breaking changes
