@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Raise quota_exceeded on an answer with the basics ([`1af22f4`](https://github.com/internetdata/sdk-web/commit/1af22f4b528a9bbebaf956de6e43b097eb6b4116))
+- Read a member an answer leaves out as absent, never false or empty ([`94249ab`](https://github.com/internetdata/sdk-web/commit/94249abe501da04f55e1965df1fe00f4061a1fe4))
+- Re-pin the spec to 2026.11.29, and drop trialExpired ([`6b239e4`](https://github.com/internetdata/sdk-web/commit/6b239e42fc424762942de65d3b3cf95775cf7def))
+
 ## 1.9.0 - 2026-11-29
 
 ### Fixes
