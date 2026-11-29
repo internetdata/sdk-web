@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.9.0 - 2026-11-29
+
+### Fixes
+
+- Read a lookup answer without company or abuse ([`c6783f4`](https://github.com/internetdata/sdk-web/commit/c6783f45d534c9615ec797519d1dd97a1153ea3e))
+- README: what a lookup without a key answers ([`4cbae5a`](https://github.com/internetdata/sdk-web/commit/4cbae5a1e7604cf9d880e1677fc54a3beeb81dc7))
+
 ## 1.8.0 - 2026-11-26
 
 ### Fixes
