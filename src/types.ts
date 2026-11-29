@@ -23,25 +23,26 @@ export type {
 // They stay optional in these types, so such code still compiles; the client
 // still refuses an answer without them.
 
-// Flags the spec made optional in 2026.11.26, when Unlimited's answer dropped them. They keep the
+// Flags the spec made optional in 2026.11.26, when the free answer dropped them. They keep the
 // type they had until the next major, so code that reads them still compiles.
 type HeldFlag = 'is_carrier' | 'is_satellite' | 'is_ssh' | 'is_smtp' | 'is_web' | 'is_dns_resolver'
     | 'is_bittorrent';
 
 /**
  * The network announcing an address. Every answer carries `country` and `rpki_status`. `type` is a paid
- * plan's: an Unlimited answer may omit it, though this type still says `string` until the next major.
+ * plan's: a free answer may omit it, though this type still says `string` until the next major.
  */
 export type Asn = Omit<WireAsn, 'country' | 'rpki_status' | 'type'>
     & Partial<Pick<WireAsn, 'country' | 'rpki_status'>> & Required<Pick<WireAsn, 'type'>>;
 
 /**
- * A lookup's answer as it came off the wire. `is_bot` is optional here, and the seven flags after it are
- * typed `boolean` until the next major although an Unlimited answer omits them: read them from `Result`,
- * where an absent one is `false`.
+ * A lookup's answer as it came off the wire. `is_bot` is optional here, and the seven flags after it, `company`
+ * and `abuse` are typed as they were until the next major although a free answer omits them: read them from
+ * `Result`, where an absent flag is `false` and an absent `company` or `abuse` is empty.
  */
-export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag> & { asn: Asn }
-    & Partial<Pick<WireLookupResponse, 'is_bot'>> & Required<Pick<WireLookupResponse, HeldFlag>>;
+export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag | 'company' | 'abuse'>
+    & { asn: Asn } & Partial<Pick<WireLookupResponse, 'is_bot'>>
+    & Required<Pick<WireLookupResponse, HeldFlag | 'company' | 'abuse'>>;
 
 /** An address the domain resolves to, and the network announcing it. */
 export type DomainHost = Omit<WireDomainHost, 'asn'> & { asn: Asn };
@@ -57,7 +58,7 @@ export type DomainLookupResponse = Omit<WireDomainLookupResponse, 'hosting'> & {
  * `undefined` is "not in your plan", `false` is "checked, and no". Use
  * `?? false` when you only care whether the address is flagged. The same holds
  * inside `location`, `asn`, `company` and `abuse`, whose paid members are
- * absent on Unlimited.
+ * absent from the basics.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -79,13 +80,13 @@ export interface Result {
     isCdn?: boolean;
     /**
      * In Bot IP: an automated client's address, such as a search engine's or an AI
-     * company's crawler. On a paid plan or the trial; absent on Unlimited. `bot` says whose.
+     * company's crawler. On a paid plan or a free key's full answers; absent from the basics. `bot` says whose.
      */
     isBot?: boolean;
     isAnycast: boolean;
     /**
-     * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan or the
-     * trial. Unlimited's answer omits them, and they read `false` there rather than absent until the next major.
+     * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan or a free key's
+     * full answers. The basics omit them, and they read `false` there rather than absent until the next major.
      */
     isCarrier: boolean;
     isSatellite: boolean;
@@ -95,14 +96,14 @@ export interface Result {
     isDnsResolver: boolean;
     isBittorrent: boolean;
     /**
-     * On answers to a key on the free plan only: `false` while its organization's
-     * trial of every field lasts, `true` once the answer has Unlimited's.
+     * On answers to a key on the free plan only: `false` while the organization's
+     * full answers for the UTC day last, `true` once they are used and the answer has the basics.
      */
     trialExpired?: boolean;
     /**
      * On answers to a key on a paid plan only: `false` while the answer has every
      * field, `true` once the organization's overage cap is reached and the answer
-     * has Unlimited's. Lookups answered past the cap are not billed.
+     * has the basics. Lookups answered past the cap are not billed.
      */
     capReached?: boolean;
 
@@ -128,9 +129,17 @@ export interface Result {
 
     location: Location;
     asn: Asn;
+    /**
+     * Who uses the address: a paid plan's or a free key's full answers'. Typed as present until the next
+     * major: the basics omit it and it reads `{ name: '', domain: '' }` there, `raw` showing it was not served.
+     */
     company: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
+    /**
+     * Where to report abuse: a paid plan's or a free key's full answers'. Typed as present until the next
+     * major: the basics omit it and it reads `{ email: '' }` there, `raw` showing it was not served.
+     */
     abuse: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
@@ -241,7 +250,7 @@ const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof Doma
 };
 
 // Typed `boolean` on `Result` until the next major, so an answer without one reads `false`, as every
-// Unlimited answer said before 2026-11-26. `raw` still shows what was served.
+// free answer said before 2026-11-26. `raw` still shows what was served.
 const HELD_FLAGS = [
     'isCarrier', 'isSatellite', 'isSsh', 'isSmtp', 'isWeb', 'isDnsResolver', 'isBittorrent',
 ] as const;
@@ -251,6 +260,9 @@ export function toResult(body: LookupResponse): Result {
     for (const flag of HELD_FLAGS) {
         result[flag] ??= false;
     }
+    // Typed as objects on `Result` until the next major: an answer without one reads each required member empty.
+    result.company ??= { name: '', domain: '' };
+    result.abuse ??= { email: '' };
     return result;
 }
 

@@ -1,5 +1,6 @@
-// The public types hold what they were before the eight flags and `asn.type` became optional on the
-// wire: a program written against the previous release still compiles against dist's declarations.
+// The public types hold what they were before the eight flags, `asn.type`, `company` and `abuse`
+// became optional on the wire: a program written against the previous release still compiles against
+// dist's declarations.
 
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +22,11 @@ export function held(r: Result, raw: LookupResponse, asn: Asn, host: DomainHost)
         raw.is_bittorrent,
     ];
     const types: string[] = [asn.type, host.asn.type, r.asn.type, r.raw.asn.type];
+    const objects: string[] = [
+        r.company.name, r.company.domain, r.abuse.email, raw.company.name, raw.company.domain, raw.abuse.email,
+    ];
     const optional: (boolean | undefined)[] = [r.isBot, raw.is_bot];
-    void [flags, types, optional];
+    void [flags, types, objects, optional];
 }
 export type Unused = AsnResult;
 `;

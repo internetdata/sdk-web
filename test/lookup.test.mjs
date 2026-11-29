@@ -15,11 +15,11 @@ const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import
 const IP = '146.70.116.130';
 const OTHER = '9.9.9.9';
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
-const ASN = data.lookup.find((c) => c.name === 'asn-unlimited-answer').body;
-const DOMAIN = data.lookup.find((c) => c.name === 'domain-unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
+const ASN = data.lookup.find((c) => c.name === 'asn-free-answer').body;
+const DOMAIN = data.lookup.find((c) => c.name === 'domain-free-answer').body;
 const ENTITLEMENT = {
     org_id: '85bb51e4-2eb6-4a31-8e4d-02ba8b98fe61',
     apikey: { id: '0ab424cc-7619-4dad-b027-afacdc2cedb0', expires: null, allowed_cidrs: [] },

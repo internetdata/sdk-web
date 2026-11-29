@@ -10,9 +10,9 @@ import { InternetData } from '../dist/index.js';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
-// A served answer for any address: Unlimited's, as the corpus spells it, which a
+// A served answer for any address: the free plan's basics, as the corpus spells it, which a
 // stub may give a verdict the way a paid answer to a user agent carries one.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
 
 const IP = '66.249.66.1';
 const OTHER = '9.9.9.9';
@@ -37,7 +37,7 @@ function origin(delayMs = 0) {
             await new Promise((r) => setTimeout(r, delayMs));
         }
         const answer = (ip, agent) => ({
-            ...UNLIMITED, ip: ip, ...(agent === undefined || agent === null ? {} : { user_agent: verdictFor(agent) }),
+            ...FREE, ip: ip, ...(agent === undefined || agent === null ? {} : { user_agent: verdictFor(agent) }),
         });
         let served;
         if (body !== null) {
@@ -239,7 +239,7 @@ test('a user agent that is no string, or agents that are no map, are refused bef
 });
 
 test('a verdict without its members is unreadable, and a new verdict comes back as served', async () => {
-    const serve = (verdict) => async () => new Response(JSON.stringify({ ...UNLIMITED, ip: IP, user_agent: verdict }), {
+    const serve = (verdict) => async () => new Response(JSON.stringify({ ...FREE, ip: IP, user_agent: verdict }), {
         status: 200, headers: { 'content-type': 'application/json' },
     });
     for (const verdict of [{ agent: 'Googlebot', kind: 'bot' }, { agent: 'Googlebot', kind: 'bot', verdict: 1 }, 'verified']) {

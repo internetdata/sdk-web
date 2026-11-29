@@ -5,8 +5,7 @@
 import { hasMembers } from './transport.js';
 
 export const LOOKUP_MEMBERS = [
-    'ip', 'is_bogon', 'is_tor', 'is_relay', 'is_anycast', 'tor', 'relay', 'location', 'asn', 'company',
-    'hostname', 'abuse',
+    'ip', 'is_bogon', 'is_tor', 'is_relay', 'is_anycast', 'tor', 'relay', 'location', 'asn', 'hostname',
 ] as const;
 export const WEB_DETAIL_MEMBERS = [
     'port', 'tls_ok', 'session_ok', 'status_code', 'server', 'location', 'title', 'cert_subject_cn',
@@ -52,10 +51,13 @@ export const ENTITLEMENT_APIKEY_MEMBERS = ['id', 'allowed_cidrs'] as const;
 export const ENTITLEMENT_PLAN_MEMBERS = ['key', 'name', 'tier'] as const;
 export const ENTITLEMENT_USAGE_MEMBERS = ['requests', 'quota', 'window_start', 'window_end'] as const;
 
-// Members the spec no longer requires, which an answer may omit and may never send as null.
+// Members the spec no longer requires, which an answer may omit and may never send as null: the eight
+// flags, and `company` and `abuse`, whose own required members a present one still carries.
 export const PAID_FLAGS = [
     'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
 ] as const;
+export const PAID_OBJECTS = ['company', 'abuse'] as const;
+export const LOOKUP_NOT_NULL = [...PAID_FLAGS, ...PAID_OBJECTS] as const;
 export const ASN_NOT_NULL = ['type'] as const;
 
 
@@ -311,7 +313,7 @@ const SHARED: [string, readonly string[], Record<string, Kind>, readonly string[
 ];
 
 export function isLookup(data: unknown): boolean {
-    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES, PAID_FLAGS)
+    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES, LOOKUP_NOT_NULL)
         && DETAILS.every(([member, types]) => optional(data[member], (detail) => typed(detail, [], types)))
         && optional(data['pubproxy'], (pubproxy) => lists(pubproxy, 'protocols', isString))
         && optional(data['bittorrent'], (bittorrent) => lists(bittorrent, 'clients', isString))

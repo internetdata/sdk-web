@@ -13,9 +13,9 @@ const HOUR = 60 * 60 * 1000;
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
 
 // A store in a Map, recording what it was asked. `async` makes every call answer
 // a promise, as chrome.storage does; otherwise it answers at once, as
@@ -114,7 +114,7 @@ test('a new client over the same store answers without a request', async () => {
         assert.equal(result.ip, '146.70.116.130');
         assert.equal(result.isTor, false);
         assert.equal(result.isBogon, false);
-        assert.deepEqual(result.location, UNLIMITED.location);
+        assert.deepEqual(result.location, FREE.location);
         assert.equal(result.isHosting, undefined, 'absent stays absent through the store');
         assert.equal('city' in result.location, false, 'absent stays absent inside an object too');
         assert.equal(store.log.sets.length, 1, 'an answer from the store is not written back');

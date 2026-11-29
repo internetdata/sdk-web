@@ -15,11 +15,11 @@ const IP = '146.70.116.130';
 const OTHER = '9.9.9.9';
 const ch = (code) => String.fromCharCode(code);
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
-const ASN = data.lookup.find((c) => c.name === 'asn-unlimited-answer').body;
-const DOMAIN = data.lookup.find((c) => c.name === 'domain-unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
+const ASN = data.lookup.find((c) => c.name === 'asn-free-answer').body;
+const DOMAIN = data.lookup.find((c) => c.name === 'domain-free-answer').body;
 const PAID = data.lookup.find((c) => c.name === 'paid-services').body;
 const ASN_PAID = data.lookup.find((c) => c.name === 'asn-paid-answer').body;
 const DOMAIN_PAID = data.lookup.find((c) => c.name === 'domain-paid-answer').body;

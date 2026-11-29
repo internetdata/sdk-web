@@ -24,11 +24,11 @@ const AUTH_SERVER = 'https://example.test';
 // every request is routed, so none of them leaves the machine.
 const STUBBED = new Set([API, AUTH_SERVER, 'https://api.internetdata.io', 'https://internetdata.io']);
 const CORPUS = JSON.parse(readFileSync(join(ROOT, 'testdata/testdata.json'), 'utf8'));
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = CORPUS.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
-const ASN = CORPUS.lookup.find((c) => c.name === 'asn-unlimited-answer').body;
-const DOMAIN = CORPUS.lookup.find((c) => c.name === 'domain-unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = CORPUS.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
+const ASN = CORPUS.lookup.find((c) => c.name === 'asn-free-answer').body;
+const DOMAIN = CORPUS.lookup.find((c) => c.name === 'domain-free-answer').body;
 // An origin that is not a secure context: plain http on a name that is not loopback.
 const PLAIN_HOST = 'plain.test';
 // The headers the API's CORS policy admits, the CORS-safelisted ones, and those only
@@ -115,11 +115,12 @@ test('a keyless lookup and myIp are served, with no Authorization header', async
         const me = await client.myIp();
         return {
             ip: result.ip, isTor: result.isTor, isBogon: result.isBogon, country: result.location.country,
-            me: me.ip, meTor: me.isTor,
+            me: me.ip, meTor: me.isTor, company: result.company, abuse: result.abuse,
         };
     }, API);
     assert.deepEqual(got, {
         ip: '146.70.116.130', isTor: false, isBogon: false, country: 'AT', me: '203.0.113.9', meTor: false,
+        company: { name: '', domain: '' }, abuse: { email: '' },
     });
     const sent = requests.slice(asked);
     assert.deepEqual(sent.map((r) => `${r.method} ${r.path}`), ['GET /146.70.116.130', 'GET /myip']);

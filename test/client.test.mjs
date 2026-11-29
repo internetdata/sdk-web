@@ -9,11 +9,11 @@ import { InternetData, InternetDataError, isBogon } from '../dist/index.js';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
-const ASN = data.lookup.find((c) => c.name === 'asn-unlimited-answer').body;
-const DOMAIN = data.lookup.find((c) => c.name === 'domain-unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
+const ASN = data.lookup.find((c) => c.name === 'asn-free-answer').body;
+const DOMAIN = data.lookup.find((c) => c.name === 'domain-free-answer').body;
 
 // Answers slowly enough that concurrent calls overlap, and records the peak
 // number in flight. Asserting the PEAK is the only way to tell a real limit
@@ -332,7 +332,7 @@ test('myEntitlement is not cached', async () => {
     const t = countingFetch({
         org_id: 'f32191d0-ef02-450e-a505-eb5814c35cab',
         apikey: { id: '10c2b437-3aa2-4a63-bd17-8e7c8c7f0def', expires: null, allowed_cidrs: [] },
-        plan: { key: 'free', name: 'Unlimited', tier: 'free' },
+        plan: { key: 'free', name: 'Free', tier: 'free' },
         usage: {
             requests: 1, quota: 2, hard_limit: 2,
             window_start: '2026-09-01T00:00:00Z', window_end: '2026-10-01T00:00:00Z',

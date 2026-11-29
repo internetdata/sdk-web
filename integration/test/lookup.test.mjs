@@ -1,7 +1,7 @@
 // The published package looking an address, an AS and a domain up against the
 // live API: keyless on prod and staging, and on staging with the CI key, whose
-// organization is on the free plan, so its answer is a paid one while the day's
-// trial lasts and Unlimited's after.
+// organization is on the free plan, so its answer has every field while the day's
+// full answers last and the basics after.
 //
 // What a served answer must satisfy whatever the plan: every member the spec
 // requires; a member the plan leaves out is ABSENT, never false or empty; an
@@ -23,17 +23,19 @@ const NO_KEY = skipForNoKey();
 const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
-// Paid plans and the trial only: absent from an Unlimited answer.
+// Paid plans and a free key's full answers only: absent from the basics.
 const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains'];
+// Typed as objects on `Result` until the next major, so the basics, which omit them, read each required member empty.
+const PAID_OBJECTS = { company: { name: '', domain: '' }, abuse: { email: '' } };
 // Paid too, though `Result` types the seven after `is_bot` as boolean until the next major: they read false.
 const PAID_FLAGS = [
     'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
 ];
-const PAID_IN = { location: ['city', 'latitude'], company: ['type'], abuse: ['phone'] };
+const PAID_IN = { location: ['city', 'latitude'], asn: ['type'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-function assertUnlimited(result, label) {
+function assertBasics(result, label) {
     assert.equal(result.ip, PROBE, label);
     for (const flag of FLAGS) {
         assert.equal(typeof result[camel(flag)], 'boolean', `${label}: ${flag} is required`);
@@ -47,6 +49,10 @@ function assertUnlimited(result, label) {
         assert.ok(!(member in result.raw), `${label}: ${member} is served without a key`);
         assert.ok(!(camel(member) in result), `${label}: ${member} must be absent, not false or empty`);
     }
+    for (const [member, empty] of Object.entries(PAID_OBJECTS)) {
+        assert.ok(!(member in result.raw), `${label}: ${member} is served without a key`);
+        assert.deepEqual(result[member], empty, `${label}: ${member} reads empty`);
+    }
     for (const [object, members] of Object.entries(PAID_IN)) {
         for (const member of members) {
             assert.ok(!(member in result[object]), `${label}: ${object}.${member} must be absent`);
@@ -56,11 +62,11 @@ function assertUnlimited(result, label) {
 }
 
 for (const [env, baseUrl] of [['prod', undefined], ['staging', STAGING_API]]) {
-    test(`a keyless lookup on ${env} is Unlimited's answer`, async () => {
+    test(`a keyless lookup on ${env} answers the basics`, async () => {
         const sent = [];
         const keyless = clientFor(baseUrl, '', (fact) => sent.push(fact));
 
-        assertUnlimited(await keyless.lookup(PROBE), env);
+        assertBasics(await keyless.lookup(PROBE), env);
         assert.deepEqual(sent.map((f) => `${f.origin}${f.path}`), [`${baseUrl ?? PROD_API}/${PROBE}`]);
         console.log(`testing internetdata-web@${INSTALLED_VERSION} against ${baseUrl ?? PROD_API}`);
     });
@@ -124,7 +130,7 @@ test('a keyless batch is refused as unauthorized, once, and its bogon still answ
     assert.deepEqual([...sent[0].ips].sort(), [PROBE, '8.8.8.8'].sort(), 'the bogon stayed off the wire');
 });
 
-test("the CI key's lookup is a paid one or Unlimited's, and says which", { skip: NO_KEY }, async () => {
+test("the CI key's lookup has every field or the basics, and says which", { skip: NO_KEY }, async () => {
     const sent = [];
     const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
 
@@ -134,10 +140,14 @@ test("the CI key's lookup is a paid one or Unlimited's, and says which", { skip:
     assert.ok(sent.length > 0 && sent.every((f) => f.carriedKey), 'the key never reached the wire');
     assert.equal(result.ip, PROBE);
     assert.equal(typeof result.trialExpired, 'boolean', 'a free-plan key answers trial_expired');
-    // The organization's trial is answered in full, and the rest as Unlimited's:
-    // which half a run sees depends on how much of the trial is left.
-    assert.equal('is_vpn' in result.raw, !result.trialExpired, 'is_vpn is served exactly while the trial lasts');
+    // The organization's first lookups each UTC day are answered in full, and the rest with the basics:
+    // which half a run sees depends on how many the day has had.
+    assert.equal('is_vpn' in result.raw, !result.trialExpired, 'is_vpn is served exactly while the full answers last');
     assert.equal('isVpn' in result, !result.trialExpired);
+    for (const member of Object.keys(PAID_OBJECTS)) {
+        assert.equal(member in result.raw, !result.trialExpired, `${member} is served exactly while the full answers last`);
+        assert.equal(typeof result[member], 'object', `${member} is an object either way`);
+    }
 });
 
 test("the CI key's entitlement names its plan and its usage", { skip: NO_KEY }, async () => {
@@ -176,19 +186,19 @@ test("the CI key's batch of one is answered", { skip: NO_KEY }, async () => {
 });
 
 // From 1.7.0 the client sends a visitor's user agent. Googlebot's own from one of
-// Google's crawler addresses: while the organization's trial lasts the answer
+// Google's crawler addresses: while the organization's full answers last the answer
 // names the agent and says whether the address bears it out, in its three
-// documented keys, a batch entry's alike; after it, Unlimited's answer carries
+// documented keys, a batch entry's alike; after them, the basics carry
 // none. Either way the plain answer carries none.
 const SENDS_USER_AGENT = INSTALLED_VERSION.localeCompare('1.7.0', undefined, { numeric: true }) >= 0;
 
-test("the CI key's user agent comes back as its verdict exactly while the trial lasts", {
+test("the CI key's user agent comes back as its verdict exactly while the full answers last", {
     skip: NO_KEY || (SENDS_USER_AGENT ? false : `internetdata-web@${INSTALLED_VERSION} sends no user agent`),
 }, async () => {
     const googlebot = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
     const crawler = '66.249.66.1';
     const result = await clientFor(STAGING_API, stagingKey()).lookup(crawler, { userAgent: googlebot });
-    assert.equal('user_agent' in result.raw, !result.trialExpired, 'user_agent is served exactly while the trial lasts');
+    assert.equal('user_agent' in result.raw, !result.trialExpired, 'user_agent is served exactly while the full answers last');
     if (!result.trialExpired) {
         assert.deepEqual(Object.keys(result.raw.user_agent).sort(), ['agent', 'kind', 'verdict']);
         assert.deepEqual(result.userAgent, result.raw.user_agent);
