@@ -82,7 +82,7 @@ try {
 }
 ```
 
-`myIp`, `lookupAsn` and `lookupDomain` throw it the same way, its `result` the call's own answer, and no client option turns it off. A `quota_exceeded` 429, a call without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. In a batch the capped address's value is that error and the rest of the batch is answered. A call without a key, and a private or reserved address, never throw it: neither carries `capReached`. A capped answer is cached for a minute at most, and every hit throws again.
+`myIp`, `lookupAsn` and `lookupDomain` throw it the same way, its `result` the call's own answer, and no client option turns it off. A `quota_exceeded` 429, a call without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. In a batch the capped address's value is that error and the rest of the batch is answered. A call without a key, and a private or reserved address, never throw it: neither carries `capReached`. A capped answer is cached for a minute at most, and every hit throws again. Its `name` is `CappedAnswerError` from 2.1.0 and was `InternetDataError` in 2.0.0, so check `kind === 'quota_exceeded'` or `instanceof` rather than `name`.
 
 ### An AS or a domain
 
