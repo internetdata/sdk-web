@@ -24,7 +24,7 @@ const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
 // Paid plans and a free key's full answers only: absent from the basics.
-const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains'];
+const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'reverse_ip', 'hosted_domains'];
 // Paid too, and held no more: the basics omit each, and each reads absent.
 const PAID_OBJECTS = ['company', 'abuse'];
 const PAID_FLAGS = [

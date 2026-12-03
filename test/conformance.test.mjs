@@ -217,6 +217,7 @@ test('a bogon is answered locally in the full paid shape', async () => {
             assert.deepEqual(r[o], want[o], `${o} must carry every key, empty`);
         }
         assert.equal(r.hostname, want.hostname);
+        assert.deepEqual(r.reverseIp, want.answer.reverse_ip);
         assert.deepEqual(r.hostedDomains, want.hostedDomains);
     }
     assert.equal(stub.calls.length, 0, 'a bogon must not reach the network');
@@ -523,9 +524,10 @@ test('a non-enumerated 4xx is never retried', async () => {
 test('no catalog is compiled into the client', () => {
     assert.ok(data.visibility.clientRules.includes('no-catalog-is-compiled-into-the-client'));
     // The shape of every database ID and family name. Wire members, and no
-    // database: whether a BitTorrent peer's node ID matches its address.
+    // database: whether a BitTorrent peer's node ID matches its address, and the
+    // reverse lookups' answers.
     const ID = /\b[a-z][a-z0-9_]*_(ip|asn|provider)(_v[0-9]+)?\b/g;
-    const MEMBERS = ['id_matches_ip'];
+    const MEMBERS = ['id_matches_ip', 'reverse_ip', 'reverse_asn'];
     const dist = new URL('../dist/', import.meta.url);
     for (const name of readdirSync(dist).filter((f) => f.endsWith('.js'))) {
         const hits = (readFileSync(join(dist.pathname, name), 'utf8').match(ID) ?? [])

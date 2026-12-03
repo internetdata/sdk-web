@@ -2,20 +2,20 @@ import type {
     AbuseContact, Asn as WireAsn, AsnHostedDomains, AsnLookupResponse, AsnPrefix, BitTorrentDetail, BotDetail,
     CarrierDetail, ClassDetail, Company,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
-    DomainBacklinks, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
-    DomainLookupResponse as WireDomainLookupResponse, DomainRedirects,
-    DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
+    DomainBacklinks, DomainCompany, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
+    DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp, DomainReverseMx,
+    DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
     EntitlementUsage, HostedDomains, Location, LookupResponse as WireLookupResponse, ProxyDetail, PubproxyDetail,
-    Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
+    ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
 } from './generated/types.gen.js';
 
 export type {
     AbuseContact, AsnHostedDomains, AsnLookupResponse, AsnPrefix, BitTorrentDetail, BotDetail, CarrierDetail,
     ClassDetail, Company,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
-    DomainBacklinks, DomainDns, DomainIpRange, DomainIpRanges, DomainRedirects,
-    DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
-    EntitlementUsage, HostedDomains, Location, ProxyDetail, PubproxyDetail, Rwhois,
+    DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainRedirects, DomainReverseIp,
+    DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
+    EntitlementUsage, HostedDomains, Location, ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois,
     SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
 };
 
@@ -123,6 +123,9 @@ export interface Result {
     abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
+    /** The registered domains resolving to the address, how many and the 10 most popular: a paid plan's. */
+    reverseIp?: ReverseIp;
+    /** @deprecated `reverseIp` under its former name, the same object, served until the next major version. */
     hostedDomains?: HostedDomains;
     /** Only on an answer to a request that sent a user agent: the agent it names, and whether this address bears it out. */
     userAgent?: UserAgentVerdict;
@@ -157,6 +160,9 @@ export interface AsnResult {
     peers?: number[];
     numDownstreams?: number;
     downstreams?: number[];
+    /** The registered domains the AS hosts, how many and the 10 most popular: a paid plan's. */
+    reverseAsn?: ReverseAsn;
+    /** @deprecated `reverseAsn` under its former name, the same object, served until the next major version. */
     hostedDomains?: AsnHostedDomains;
     /** `true` on an answer with the basics, which `lookupAsn` throws as `quota_exceeded`, with this as its `result`. */
     capReached?: boolean;
@@ -181,7 +187,15 @@ export interface DomainResult {
     /** The network announcing each address in `dns.a`, then `dns.aaaa`. */
     hosting?: DomainHost[];
     /** The other registered domains on its first IPv4 address. */
+    reverseIp?: DomainReverseIp;
+    /** @deprecated `reverseIp` under its former name, the same object, served until the next major version. */
     cohostedDomains?: CohostedDomains;
+    /** The registered domains naming it their nameserver. */
+    reverseNs?: DomainReverseNs;
+    /** The registered domains naming it their mail server. */
+    reverseMx?: DomainReverseMx;
+    /** The company IP Company names by the domain, every member `''` when it names none. */
+    company?: DomainCompany;
     /** What its home page said of itself, and the hosts it links to, when last read. */
     web?: DomainWeb;
     /** The registered domains whose home page redirects to it. */
@@ -209,7 +223,7 @@ const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> =
     pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier', satellite: 'satellite', ssh: 'ssh',
     smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver', bittorrent: 'bittorrent', location: 'location',
     asn: 'asn', company: 'company', hostname: 'hostname', abuse: 'abuse', whois: 'whois', rwhois: 'rwhois',
-    hosted_domains: 'hostedDomains',
+    reverse_ip: 'reverseIp', hosted_domains: 'hostedDomains',
 };
 
 const ASN_RESULT_NAMES: Record<keyof AsnLookupResponse, Exclude<keyof AsnResult, 'raw'>> = {
@@ -218,13 +232,14 @@ const ASN_RESULT_NAMES: Record<keyof AsnLookupResponse, Exclude<keyof AsnResult,
     rpki_valid: 'rpkiValid', rpki_invalid: 'rpkiInvalid', rpki_not_found: 'rpkiNotFound', whois: 'whois',
     prefixes: 'prefixes', rank: 'rank', tier1: 'tier1', num_upstreams: 'numUpstreams', upstreams: 'upstreams',
     num_peers: 'numPeers', peers: 'peers', num_downstreams: 'numDownstreams', downstreams: 'downstreams',
-    hosted_domains: 'hostedDomains', cap_reached: 'capReached',
+    reverse_asn: 'reverseAsn', hosted_domains: 'hostedDomains', cap_reached: 'capReached',
 };
 
 const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof DomainResult, 'raw'>> = {
     domain: 'domain', is_registered: 'isRegistered', is_disposable: 'isDisposable', has_a: 'hasA',
     has_aaaa: 'hasAaaa', has_mx: 'hasMx', has_ns: 'hasNs', has_cname: 'hasCname', dns: 'dns',
-    ip_ranges: 'ipRanges', disposable: 'disposable', hosting: 'hosting', cohosted_domains: 'cohostedDomains',
+    ip_ranges: 'ipRanges', disposable: 'disposable', hosting: 'hosting', reverse_ip: 'reverseIp',
+    cohosted_domains: 'cohostedDomains', reverse_ns: 'reverseNs', reverse_mx: 'reverseMx', company: 'company',
     web: 'web', redirects: 'redirects', backlinks: 'backlinks',
     cap_reached: 'capReached',
 };
