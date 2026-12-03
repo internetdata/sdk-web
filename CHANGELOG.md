@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.2.0 - 2026-12-03
+
+### Features
+
+- Add reverse_ip, reverse_asn, reverse_ns, reverse_mx and a domain's company; deprecate hosted_domains and cohosted_domains ([`04649df`](https://github.com/internetdata/sdk-web/commit/04649df3ae7e3a0225a3d19ad20f1a2bbdedb919))
+
 ## 2.1.0 - 2026-11-29
 
 ### Features
