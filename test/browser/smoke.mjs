@@ -27,7 +27,7 @@ const CORPUS = JSON.parse(readFileSync(join(ROOT, 'testdata/testdata.json'), 'ut
 // A served answer for any address: the free plan's basics, as the corpus spells it.
 const FREE = CORPUS.lookup.find((c) => c.name === 'free-answer').body;
 const served = (ip) => ({ ...FREE, ip: ip });
-// An address a key past its allowance is answered the basics for, with cap_reached true.
+// An address whose answer carries cap_reached true.
 const CAPPED = '146.70.116.200';
 const capped = (ip) => ({ ...served(ip), cap_reached: true });
 const ASN = CORPUS.lookup.find((c) => c.name === 'asn-free-answer').body;
@@ -200,7 +200,7 @@ test('a 429 reads its exposed Retry-After as a throttle', async () => {
     assert.deepEqual(got, { kind: 'rate_limited', retryAfterSeconds: 7, status: 429 });
 });
 
-// The basics a key gets past its allowance carry cap_reached: the call raises quota_exceeded, and a catch
+// An answer with cap_reached true: the call raises quota_exceeded, and a catch
 // in the page reads the answer off the error, a batch entry's included.
 test('a capped answer raises quota_exceeded in the page, carrying the basics', async () => {
     const asked = requests.length;

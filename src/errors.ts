@@ -6,10 +6,10 @@ import type { AsnResult, DomainResult, Result } from './types.js';
  * `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are NOT the
  * same thing. A rate limit is the API protecting itself and carries
  * `Retry-After`; retrying works. A spent quota carries no such header and
- * retrying will not help until the window rolls over or the limit is raised.
- * The header is the only thing that distinguishes them. An answer with
- * `cap_reached: true` is a `quota_exceeded` too, with status 200 and the
- * answer as `result`.
+ * retrying will not help until the quota resets (or, for a paid key's overage
+ * cap, until it is raised). The header is the only thing that distinguishes
+ * them. An answer whose `capReached` is true (none is today) is a
+ * `quota_exceeded` too, with status 200 and the answer as `result`.
  */
 export type ErrorKind =
     | 'bad_request'
@@ -25,7 +25,7 @@ export class InternetDataError<R = unknown> extends Error {
     readonly status?: number;
     readonly retryAfterSeconds?: number;
     /**
-     * On a `quota_exceeded` from a capped answer: the answer itself, with the basics, typed as the
+     * On a `quota_exceeded` from a capped answer: the answer itself, typed as the
      * call's own (`Result`, `AsnResult` or `DomainResult`). Absent on every other error.
      */
     readonly result?: R;
@@ -108,10 +108,10 @@ export function oauthErrorFrom(
 const NO_HEADERS = { get: () => null };
 
 /**
- * An answer carrying `cap_reached: true`, as the error it raises: the organization's lookups with every
- * field are used up and the answer has the basics. `kind` is `quota_exceeded`, status 200, since the API
+ * An answer whose `capReached` is true (none is today), as the error it raises, so an integration never
+ * runs on without the fields it was built on. `kind` is `quota_exceeded`, status 200, since the API
  * served it; never retryable and never retried. `result` is the answer, always present and typed as the
- * call's own (`Result`, `AsnResult` or `DomainResult`), so a catch still has the basics. A batch entry's
+ * call's own (`Result`, `AsnResult` or `DomainResult`), so a catch still has it. A batch entry's
  * value is this error, as a failing address's is. No client option turns it off.
  */
 export class CappedAnswerError<R = Result | AsnResult | DomainResult> extends InternetDataError<R> {
@@ -139,7 +139,7 @@ export function errorFromResponse(
     const retryAfter = parseRetryAfter(headers.get('retry-after'));
 
     if (status === 429) {
-        // Present means transient, absent means an allowance is spent. Nothing
+        // Present means transient, absent means a quota is spent. Nothing
         // else in the response separates the two.
         return retryAfter === undefined
             ? new InternetDataError('quota_exceeded', text, status)
@@ -166,7 +166,7 @@ export function errorFromResponse(
 /**
  * A per-entry failure inside a successful batch: the status the single lookup
  * would have answered, and its message, with no headers at all - so a 429 here
- * is a spent allowance, which is the only kind the API puts in an entry.
+ * is a spent quota, which is the only kind the API puts in an entry.
  */
 export function errorFromEntry(entry: { status: number, error: string }): InternetDataError {
     return errorFromResponse(entry.status, NO_HEADERS, entry.error);

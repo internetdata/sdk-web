@@ -301,7 +301,7 @@ test('myEntitlement reports the plan and the usage', async () => {
     const ent = await client.myEntitlement();
     assert.equal(ent.plan.key, 'max');
     assert.equal(ent.usage.requests, 580);
-    // An uncapped plan reports null, which is not zero: zero would read as
+    // A plan with no overage cap reports null, which is not zero: zero would read as
     // "stop serving immediately".
     assert.equal(ent.usage.hard_limit, null);
     assert.equal(t.state.urls[0], '/api/v1/entitlement');

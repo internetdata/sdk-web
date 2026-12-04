@@ -25,12 +25,12 @@ export type {
 
 /**
  * The network announcing an address. Every answer carries `country` and `rpki_status`. `type` is a paid
- * plan's, or a free key's full answers': absent from the basics.
+ * plan's: absent on a free key.
  */
 export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
 
 /**
- * A lookup's answer as it came off the wire. The members the basics lack are optional here and read
+ * A lookup's answer as it came off the wire. The members a free key's answers lack are optional here and read
  * absent: the eight flags from `is_bot` on, `company`, `abuse` and `asn.type`.
  */
 export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn: Asn };
@@ -44,12 +44,11 @@ export type DomainLookupResponse = Omit<WireDomainLookupResponse, 'hosting'> & {
 /**
  * What a lookup answers about one address.
  *
- * An **optional** member is one your plan does not include, or an answer with
- * the basics leaves out. It never means "we could not check", so `undefined`
+ * An **optional** member is one your plan does not include. It never means "we could not check", so `undefined`
  * and `false` are genuinely different answers: `undefined` is "not in this
  * answer", `false` is "checked, and no". Use `?? false` when you only care
  * whether the address is flagged. The same holds for `company` and `abuse`, and
- * inside `location` and `asn`, whose paid members are absent from the basics.
+ * inside `location` and `asn`, whose paid members are absent on a free key.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -71,13 +70,13 @@ export interface Result {
     isCdn?: boolean;
     /**
      * In Bot IP: an automated client's address, such as a search engine's or an AI
-     * company's crawler. On a paid plan or a free key's full answers; absent from the basics. `bot` says whose.
+     * company's crawler. On a paid plan; absent on a free key. `bot` says whose.
      */
     isBot?: boolean;
     isAnycast: boolean;
     /**
-     * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan or a free key's
-     * full answers. The basics omit them, so they read absent there, never `false`.
+     * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan.
+     * A free key's answers omit them, so they read absent there, never `false`.
      */
     isCarrier?: boolean;
     isSatellite?: boolean;
@@ -87,9 +86,10 @@ export interface Result {
     isDnsResolver?: boolean;
     isBittorrent?: boolean;
     /**
-     * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
-     * basics, once the organization's lookups with every field are used up. A lookup that would answer
-     * `true` throws `quota_exceeded` (a `CappedAnswerError`) and carries the answer as its `result`.
+     * On every answer, `false`: a key past its organization's quota, or a paid key's overage cap, is
+     * refused with a 429 rather than answered, and the member stays for the clients that read it. A
+     * lookup that would answer `true` throws `quota_exceeded` (a `CappedAnswerError`) and carries the
+     * answer as its `result`.
      */
     capReached?: boolean;
 
@@ -115,11 +115,11 @@ export interface Result {
 
     location: Location;
     asn: Asn;
-    /** Who uses the address: a paid plan's or a free key's full answers'. Absent from the basics. */
+    /** Who uses the address: a paid plan's. Absent on a free key. */
     company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /** Where to report abuse: a paid plan's or a free key's full answers'. Absent from the basics. */
+    /** Where to report abuse: a paid plan's. Absent on a free key. */
     abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
@@ -164,7 +164,7 @@ export interface AsnResult {
     reverseAsn?: ReverseAsn;
     /** @deprecated `reverseAsn` under its former name, the same object, served until the next major version. */
     hostedDomains?: AsnHostedDomains;
-    /** `true` on an answer with the basics, which `lookupAsn` throws as `quota_exceeded`, with this as its `result`. */
+    /** Always `false` today; a `true` answer would throw from `lookupAsn` as `quota_exceeded`, with this as its `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: AsnLookupResponse;
@@ -202,7 +202,7 @@ export interface DomainResult {
     redirects?: DomainRedirects;
     /** The registered domains whose home page links to it. */
     backlinks?: DomainBacklinks;
-    /** `true` on an answer with the basics, which `lookupDomain` throws as `quota_exceeded`, with this as its `result`. */
+    /** Always `false` today; a `true` answer would throw from `lookupDomain` as `quota_exceeded`, with this as its `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: DomainLookupResponse;

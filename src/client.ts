@@ -51,10 +51,8 @@ export interface CacheOptions {
 
 export interface Options {
     /**
-     * Your API key. Without one a lookup answers the basics and no `Authorization` header
-     * is sent at all; a free key answers every field on its organization's first lookups
-     * each UTC day, then the basics. A batch needs a key on a paid plan.
-     * A key in a web page is readable by anyone who opens the page.
+     * Your API key: create a free one in the console at https://app.internetdata.io. A batch
+     * needs a key on a paid plan. A key in a web page is readable by anyone who opens the page.
      */
     apiKey?: string;
     /**
@@ -90,7 +88,7 @@ export interface CallOptions {
 export interface LookupOptions extends CallOptions {
     /**
      * The `User-Agent` of the client that came from this address. With every field, on a paid
-     * plan or a free key's full answers, the answer's `userAgent` then names the agent it claims to be and whether
+     * plan, the answer's `userAgent` then names the agent it claims to be and whether
      * this address bears that out. The empty string sends none, and a longer one than the API's
      * 1024 characters is sent whole for the API to cut.
      */
@@ -210,11 +208,10 @@ export class InternetData {
      * that agent together: apart from the address's plain answer and from another
      * agent's. A bogon's answer carries no `userAgent`.
      *
-     * An answer with `capReached` true, the basics a key gets once its organization's
-     * lookups with every field are used up, is thrown as `quota_exceeded`, a
-     * `CappedAnswerError`, never retried, with the answer as its `result`: a catch
-     * still has the basics. It is
-     * cached for a minute at most, and each hit throws again.
+     * A spent quota is a `429` without `Retry-After`, thrown as `quota_exceeded` and
+     * never retried. An answer whose `capReached` is true (none is today) is thrown
+     * as `quota_exceeded`, a `CappedAnswerError`, never retried, with the answer as
+     * its `result`. It is cached for a minute at most, and each hit throws again.
      *
      * @throws CappedAnswerError, an `InternetDataError` of kind `quota_exceeded` and
      * `status` 200, with the answer as `result`.
@@ -268,7 +265,7 @@ export class InternetData {
      * page, the visitor's own.
      *
      * The same answer `lookup` would give for that address, at the same cost
-     * against your allowance. The address is the one our edge observed, so a
+     * against your quota. The address is the one our edge observed, so a
      * call made through a proxy or a VPN reports the exit it left through -
      * usually the point of asking.
      *
@@ -333,14 +330,12 @@ export class InternetData {
      * `myIp` and means something quite different: one is which address you are
      * calling FROM, the other is what the key you are calling WITH may spend.
      *
-     * Unlike a lookup there is no useful unauthenticated answer, so a client
-     * built without a key gets an unauthorized error rather than a partial one.
+     * It answers for the key the client holds, so it needs one.
      *
-     * Usage counts against the ALLOWANCE WINDOW - on a paid plan the
-     * anniversary of the subscription, not the calendar month and not the
-     * billing period, and on the free plan the UTC day - and it is the same
-     * number a lookup is gated on. It can lag by a few seconds, because
-     * requests are counted in memory and flushed in aggregate.
+     * Usage counts against your organization's quota, from `window_start` to
+     * `window_end`, and it is the same number a lookup is gated on. It can lag
+     * by a few seconds, because requests are counted in memory and flushed in
+     * aggregate.
      *
      * Deliberately NOT cached: the whole point is what has been spent, and a
      * cached answer is a wrong one within seconds of the next request.
@@ -368,15 +363,15 @@ export class InternetData {
      * to line two lists up. An address that fails carries its error as its value,
      * so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered,
-     * and a chunk that fails as a whole marks every address in it. An entry with
-     * `capReached` true is `quota_exceeded` the way a lookup's is, fresh or from
+     * and a chunk that fails as a whole marks every address in it. An entry the
+     * API answers with a `429` is its own `quota_exceeded`, and one whose `capReached`
+     * is true (none is today) is `quota_exceeded` the way a lookup's is, fresh or from
      * the cache: its value is that error, carrying the entry's answer as `result`,
      * and the batch still returns. A per-call
      * `concurrency` below 1 is refused as `bad_request` before anything is sent.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
      * answer keyed as you passed it. The batch endpoint needs a paid plan:
-     * without a key every address in a request of two or more carries an
-     * `unauthorized` error, and a free-plan key's request of two or more a
+     * a free-plan key's request of two or more addresses is a
      * `bad_request` (HTTP 402). A request of one address is answered as its
      * lookup would be.
      *

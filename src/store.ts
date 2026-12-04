@@ -63,9 +63,8 @@ export class StoreTier {
 
 /**
  * How long an answer stays cached: the TTL, or at most a minute for one marked
- * `capReached`, which a new UTC day, an upgrade or a raised cap ends. Still cached, so a busy
- * page past its allowance does not send every repeat to the API; each hit raises
- * `quota_exceeded` again.
+ * `capReached`, which the quota resetting or a plan change ends. Still cached, so a busy
+ * page does not send every repeat to the API; each hit raises `quota_exceeded` again.
  */
 export function lifeMs(result: Result, ttlMs: number): number {
     if (result.capReached === true) {
