@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.3.0 - 2026-12-05
+
+### Features
+
+- Read whether an address is an ISP proxy: isIspproxy and ispproxy ([`c5f0286`](https://github.com/internetdata/sdk-web/commit/c5f0286a882bba1fcd0afdf081f14fbe346776e4))
+
+### Fixes
+
+- Docs: a free key answers the basics on its quota, and examples pass a key ([`4516977`](https://github.com/internetdata/sdk-web/commit/451697764c9dd4e79d662cd81569b7003f5a3dac))
+
 ## 2.2.0 - 2026-12-03
 
 ### Features
