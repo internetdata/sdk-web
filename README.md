@@ -48,7 +48,7 @@ console.log(result.asn.name);           // the network announcing it
 
 ### On the Data plan
 
-Where the key stays private (see above), the Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the four proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
+Where the key stays private (see above), the Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the five proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
 
 ```js
 const result = await client.lookup('146.70.116.130');
@@ -306,7 +306,7 @@ The library is ES2022 and needs only what a browser has, `fetch` and, for PKCE, 
 
 ### Absent is not false
 
-A free key's answers leave out `isVpn`, `isHosting`, `isCdn`, `isBot`, `isCarrier`, `isSatellite`, the four proxy flags and the five service flags (`isSsh`, `isSmtp`, `isWeb`, `isDnsResolver` and `isBittorrent`), the detail behind them, `bot` (whose bot it is, behind `isBot`), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. A key's answer carries `capReached`, `false` today; a `true` one would throw as `quota_exceeded`. A member the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one of them, the flags, `company`, `abuse` and `asn.type` included, never `false`, `''` or an empty object. `result.raw` shows what was served.
+A free key's answers leave out `isVpn`, `isHosting`, `isCdn`, `isBot`, `isCarrier`, `isSatellite`, the five proxy flags and the five service flags (`isSsh`, `isSmtp`, `isWeb`, `isDnsResolver` and `isBittorrent`), the detail behind them, `bot` (whose bot it is, behind `isBot`), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. A key's answer carries `capReached`, `false` today; a `true` one would throw as `quota_exceeded`. A member the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one of them, the flags, `company`, `abuse` and `asn.type` included, never `false`, `''` or an empty object. `result.raw` shows what was served.
 
 ```js
 result.isVpn ?? false            // when you only want the flag

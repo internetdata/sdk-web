@@ -10,7 +10,7 @@ export {
 export type { ErrorKind } from './errors.js';
 export type {
     Result, AsnResult, DomainResult, LookupResponse, AsnLookupResponse, DomainLookupResponse, ClassDetail,
-    ProxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
+    ProxyDetail, IspproxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
     DnsResolverDetail, BitTorrentDetail, Location, Asn, Company, AbuseContact, Whois, Rwhois, HostedDomains,
     ReverseIp, ReverseAsn, AsnPrefix, DomainDns, DnsAddressRecord, DnsMxRecord, DnsNsRecord, DnsCnameRecord,
     DomainIpRanges, DomainIpRange, DisposableDetail, DomainHost, CohostedDomains, DomainReverseIp, DomainReverseNs,

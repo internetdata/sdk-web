@@ -21,6 +21,7 @@ const served = (ip) => ({ ...FREE, ip: ip });
 const ASN = data.lookup.find((c) => c.name === 'asn-free-answer').body;
 const DOMAIN = data.lookup.find((c) => c.name === 'domain-free-answer').body;
 const PAID = data.lookup.find((c) => c.name === 'paid-services').body;
+const ISP = data.lookup.find((c) => c.name === 'paid-every-detail').body;
 const ASN_PAID = data.lookup.find((c) => c.name === 'asn-paid-answer').body;
 const DOMAIN_PAID = data.lookup.find((c) => c.name === 'domain-paid-answer').body;
 const ENTITLEMENT = {
@@ -233,6 +234,12 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a hostname of 1': [look, { ...lookup, hostname: 1 }],
         'a tor detail of "x"': [look, { ...lookup, tor: 'x' }],
         'a cdn provider of 1': [look, { ...lookup, cdn: { ...lookup.cdn, provider: 1 } }],
+        'is_ispproxy as "yes"': [look, { ...lookup, is_ispproxy: 'yes' }],
+        'ispproxy as "x"': [look, { ...lookup, ispproxy: 'x' }],
+        'an ispproxy confidence of 1': [look, {
+            ...lookup, ispproxy: { ...ISP.ispproxy, confidence: 1 },
+        }],
+        'an ispproxy provider of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, provider: 1 } }],
         'dcproxy hits of "3"': [look, {
             ...lookup, dcproxy: { provider: '', provider_name: '', first_seen: '', last_seen: '', hits: '3',
                 hits_days_pct: 1, providers_num: 1 },
@@ -422,6 +429,7 @@ test('a seen day that is no full-date is a retried server_error', async () => {
     const lookupBodies = [
         data.lookup.find((c) => c.name === 'paid-full-shape').body,
         data.lookup.find((c) => c.name === 'paid-services').body,
+        data.lookup.find((c) => c.name === 'paid-every-detail').body,
         {
             ...PAID, ip: IP, is_resproxy: true, is_pubproxy: true, is_ssh: true, is_smtp: true,
             resproxy: { provider: 'p', provider_name: 'P', ...day, hits: 7, hits_days_pct: 42, providers_num: 2 },
@@ -509,7 +517,7 @@ test('each date kind is the format the spec names', async () => {
         }
     }
     const covered = [...formats].filter(([at]) => tables[at.split('.')[0]] !== undefined);
-    assert.equal(covered.length, 26, "the entitlement's three and the lookups' 23 first and last seen days");
+    assert.equal(covered.length, 28, "the entitlement's three and the lookups' 25 first and last seen days");
     for (const [at, format] of covered) {
         assert.equal(kinds.get(at), format, at);
     }
@@ -547,8 +555,8 @@ test('each checked member list is every required member of its generated type', 
         assert.deepEqual([...list].sort(), required(name), name);
     }
     // A detail object requires nothing, which is what lets `{}` stand under a false flag.
-    for (const name of ['ClassDetail', 'ProxyDetail', 'PubproxyDetail', 'CarrierDetail', 'SatelliteDetail',
-        'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
+    for (const name of ['ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
+        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
         assert.deepEqual(required(name), [], name);
     }
 });
@@ -578,8 +586,8 @@ test('each type table covers every member of its generated type', async () => {
 function typeTables(shapes) {
     return {
         LookupResponse: shapes.LOOKUP_TYPES, ClassDetail: shapes.CLASS_DETAIL_TYPES,
-        ProxyDetail: shapes.PROXY_DETAIL_TYPES, PubproxyDetail: shapes.PUBPROXY_DETAIL_TYPES,
-        CarrierDetail: shapes.CARRIER_DETAIL_TYPES, SatelliteDetail: shapes.SATELLITE_DETAIL_TYPES,
+        ProxyDetail: shapes.PROXY_DETAIL_TYPES, IspproxyDetail: shapes.ISPPROXY_DETAIL_TYPES,
+        PubproxyDetail: shapes.PUBPROXY_DETAIL_TYPES, CarrierDetail: shapes.CARRIER_DETAIL_TYPES, SatelliteDetail: shapes.SATELLITE_DETAIL_TYPES,
         SshDetail: shapes.SSH_DETAIL_TYPES, SmtpDetail: shapes.SMTP_DETAIL_TYPES,
         WebDetail: shapes.WEB_DETAIL_TYPES,
         DnsResolverDetail: shapes.DNS_RESOLVER_DETAIL_TYPES, BitTorrentDetail: shapes.BITTORRENT_DETAIL_TYPES,

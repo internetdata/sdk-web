@@ -261,3 +261,45 @@ test('a stored answer without company and abuse reads each absent, and a stored 
     await online.lookup(IP);
     assert.equal(asked, 1, 'a stored answer with a null company is a miss');
 });
+
+// An ISP proxy is a paid plan's answer: `is_ispproxy` and `ispproxy` read as served, a free key's answer lacks
+// both, a bogon carries both empty, and a `confidence` the spec does not list yet comes back as served.
+const ISP = data.lookup.find((c) => c.name === 'paid-every-detail').body;
+
+test('an ISP proxy reads as served, a free answer lacks it, and a bogon carries it empty', async () => {
+    assert.equal(ISP.is_ispproxy, true);
+    // One address is a lookup, two a batch.
+    const batchOf = (answer) => ([...ips]) => (
+        ips.length === 1
+            ? answer(ips[0])
+            : { results: Object.fromEntries(ips.map((ip) => [ip, answer(ip)])), errors: {} }
+    );
+    const client = clientFor(batchOf((ip) => ({ ...ISP, ip: ip })));
+    for (const r of [await client.lookup(IP), await client.myIp(), (await client.lookupBatch([IP, OTHER])).get(OTHER)]) {
+        assert.equal(r.isIspproxy, true);
+        assert.deepEqual(r.ispproxy, ISP.ispproxy);
+        assert.equal(r.raw.is_ispproxy, true);
+        assert.deepEqual(Object.keys(r.ispproxy).sort(),
+            ['confidence', 'first_seen', 'last_seen', 'provider', 'provider_name']);
+    }
+    const free = clientFor(batchOf((ip) => served(ip)));
+    for (const r of [await free.lookup(IP), await free.myIp(), (await free.lookupBatch([IP, OTHER])).get(OTHER)]) {
+        assert.ok(!('isIspproxy' in r));
+        assert.ok(!('ispproxy' in r));
+        assert.ok(!('is_ispproxy' in r.raw));
+        assert.ok(!('ispproxy' in r.raw));
+    }
+    const off = clientFor(([ip]) => ({ ...PAID, ip: ip, is_ispproxy: false, ispproxy: {} }));
+    const flagOff = await off.lookup(IP);
+    assert.equal(flagOff.isIspproxy, false);
+    assert.deepEqual(flagOff.ispproxy, {});
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(bogon.isIspproxy, false);
+    assert.deepEqual(bogon.ispproxy, {});
+    assert.equal(bogon.raw.is_ispproxy, false);
+    assert.deepEqual(bogon.raw.ispproxy, {});
+    for (const confidence of ['high', 'low', 'certain', '']) {
+        const served = clientFor(([ip]) => ({ ...ISP, ip: ip, ispproxy: { ...ISP.ispproxy, confidence: confidence } }));
+        assert.equal((await served.lookup(IP)).ispproxy.confidence, confidence);
+    }
+});
