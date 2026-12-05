@@ -19,12 +19,13 @@ export const INSTALLED_VERSION = require('internetdata-web/package.json').versio
 
 /**
  * A client on `baseUrl` (the default when undefined) with `key`, which hands each
- * request's facts to `onRequest` before sending it.
+ * request's facts to `onRequest` before sending it. A keyless one never retries, so a refusal is one
+ * request; a keyed one keeps the default, which a spent quota must not trigger.
  */
 export function clientFor(baseUrl, key, onRequest = () => {}) {
     return new InternetData({
         ...(baseUrl === undefined ? {} : { baseUrl: baseUrl }),
-        ...(key === '' ? {} : { apiKey: key }),
+        ...(key === '' ? { retries: 0 } : { apiKey: key }),
         fetch: async (...args) => {
             onRequest({ ...requestFacts(args, key), ips: await batchAddresses(args) });
             return fetch(...args);
@@ -57,28 +58,30 @@ export function requestFacts(args, key) {
     const carriedKey = key !== ''
         && (url.includes(key) || [...headers.values()].some((v) => v.includes(key)));
     const parsed = new URL(url);
-    return { origin: parsed.origin, path: parsed.pathname, carriedKey: carriedKey };
+    return {
+        origin: parsed.origin, path: parsed.pathname, carriedKey: carriedKey,
+        sentUserAgent: parsed.searchParams.has('user_agent'),
+    };
 }
 
 /**
- * What a keyed lookup came to. The key's organization usually has its day's lookups with every field
- * spent, so a keyed call EITHER answers with `cap_reached` false OR raises `quota_exceeded` whose
- * `result` has it true: a caller asserts the relation between the two, never a count or a field set.
- * `outcome` is the answer, or the error a call raised or a batch held as an entry's value.
+ * What a keyed lookup came to. The key's organization is on the free plan and shares its quota with every CI
+ * run, so a keyed call EITHER answers with the basics (`cap_reached` false) OR is refused because the quota is
+ * spent: a 429 without Retry-After, raised as `quota_exceeded` with no answer, sent once and never retried. A
+ * caller asserts the relation between the two, never a count or a field set. `outcome` is the answer, or the
+ * error a call raised or a batch held as an entry's value.
  */
 export function judged(outcome) {
     if (!(outcome instanceof Error)) {
         assert.equal(outcome.capReached, false, 'an answer that did not raise says cap_reached is false');
         assert.equal(outcome.raw.cap_reached, false);
-        return { result: outcome, capped: false };
+        return { result: outcome, spent: false };
     }
     assert.equal(outcome.kind, 'quota_exceeded', `a keyed lookup failed: ${outcome.message}`);
-    assert.equal(outcome.status, 200, 'a capped answer is served with status 200');
+    assert.equal(outcome.status, 429, 'a spent quota is a 429');
     assert.equal(outcome.retryable, false);
-    assert.equal(outcome.message, "this organization's lookups with every field are used up; this answer has the basics");
-    assert.equal(outcome.result.capReached, true, 'the error carries the capped answer');
-    assert.equal(outcome.result.raw.cap_reached, true);
-    return { result: outcome.result, capped: true };
+    assert.equal(outcome.result, undefined, 'a spent quota carries no answer');
+    return { result: undefined, spent: true };
 }
 
 /** `judged` for a call: what it answered, or the `quota_exceeded` it raised. */

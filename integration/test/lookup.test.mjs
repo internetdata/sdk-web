@@ -1,7 +1,7 @@
 // The published package looking an address, an AS and a domain up against the
 // live API: keyless on prod and staging, and on staging with the CI key, whose
-// organization is on the free plan, so its answer has every field while the day's
-// full lookups last, and after them raises quota_exceeded with the basics as its result.
+// organization is on the free plan, so its answer is the basics while the organization's
+// quota lasts, and after it a 429 without Retry-After, raised as quota_exceeded with no answer.
 //
 // What a served answer must satisfy whatever the plan: every member the spec
 // requires; a member the plan leaves out is ABSENT, never false or empty; an
@@ -23,8 +23,13 @@ const NO_KEY = skipForNoKey();
 const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
-// Paid plans and a free key's full answers only: absent from the basics.
-const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'reverse_ip', 'hosted_domains'];
+// Paid plans only: absent from the basics, the proxy flags and the detail behind each included.
+const PAID = [
+    'is_vpn', 'is_hosting', 'vpn', 'hosting', 'is_cdn', 'cdn', 'is_resproxy', 'is_dcproxy', 'is_mobproxy',
+    'is_ispproxy', 'is_pubproxy', 'resproxy', 'dcproxy', 'mobproxy', 'ispproxy', 'pubproxy', 'bot', 'carrier',
+    'satellite', 'ssh', 'smtp', 'web', 'dns_resolver', 'bittorrent', 'whois', 'rwhois', 'reverse_ip',
+    'hosted_domains', 'user_agent',
+];
 // Paid too, and held no more: the basics omit each, and each reads absent.
 const PAID_OBJECTS = ['company', 'abuse'];
 const PAID_FLAGS = [
@@ -34,8 +39,9 @@ const PAID_IN = { location: ['city', 'latitude'], asn: ['type'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-function assertBasics(result, label) {
-    assert.equal(result.ip, PROBE, label);
+// `keyed` is a key's answer, which carries `cap_reached` (false); a keyless one carries none.
+function assertBasics(result, label, { ip = PROBE, keyed = false } = {}) {
+    assert.equal(result.ip, ip, label);
     for (const flag of FLAGS) {
         assert.equal(typeof result[camel(flag)], 'boolean', `${label}: ${flag} is required`);
     }
@@ -52,7 +58,9 @@ function assertBasics(result, label) {
         assert.ok(!(member in result.raw), `${label}: ${member} is served without a key`);
         assert.ok(!(member in result), `${label}: ${member} must be absent, not empty`);
     }
-    assert.ok(!('capReached' in result), `${label}: an answer without a key carries no cap_reached`);
+    if (!keyed) {
+        assert.ok(!('capReached' in result), `${label}: an answer without a key carries no cap_reached`);
+    }
     for (const [object, members] of Object.entries(PAID_IN)) {
         for (const member of members) {
             assert.ok(!(member in result[object]), `${label}: ${object}.${member} must be absent`);
@@ -130,25 +138,20 @@ test('a keyless batch is refused as unauthorized, once, and its bogon still answ
     assert.deepEqual([...sent[0].ips].sort(), [PROBE, '8.8.8.8'].sort(), 'the bogon stayed off the wire');
 });
 
-test("the CI key's lookup has every field, or raises quota_exceeded with the basics", { skip: NO_KEY }, async () => {
+test("the CI key's lookup is the basics, or raises quota_exceeded once its quota is spent", { skip: NO_KEY }, async () => {
     const sent = [];
     const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
 
-    const { result, capped } = await outcomeOf(() => keyed.lookup(PROBE));
+    const { result, spent } = await outcomeOf(() => keyed.lookup(PROBE));
 
     // Without this the answer is indistinguishable from a keyless one.
     assert.ok(sent.length > 0 && sent.every((f) => f.carriedKey), 'the key never reached the wire');
-    assert.equal(result.ip, PROBE);
-    // The organization's first lookups each UTC day are answered in full, and the rest raise with the
-    // basics: which half a run sees depends on how many the day has had, so only the relation is asserted.
-    assert.equal('is_vpn' in result.raw, !capped, 'is_vpn is served exactly while the full answers last');
-    assert.equal('isVpn' in result, !capped);
-    for (const member of PAID_OBJECTS) {
-        assert.equal(member in result.raw, !capped, `${member} is served exactly while the full answers last`);
-        assert.equal(member in result, !capped, `${member} reads as served: absent from the basics`);
+    assert.equal(sent.length, 1, 'a spent quota is never retried');
+    if (!spent) {
+        assertBasics(result, 'keyed', { keyed: true });
+        assert.ok(!('trial_expired' in result.raw), 'trial_expired is gone from every answer');
+        assert.ok(!('trialExpired' in result));
     }
-    assert.ok(!('trial_expired' in result.raw), 'trial_expired is gone from every answer');
-    assert.ok(!('trialExpired' in result));
 });
 
 test("the CI key's entitlement names its plan and its usage", { skip: NO_KEY }, async () => {
@@ -178,40 +181,43 @@ test("the CI key's batch of two is refused as a bad request, once", { skip: NO_K
     assert.ok(sent[0].carriedKey, 'the key never reached the wire');
 });
 
-test("the CI key's batch of one is answered", { skip: NO_KEY }, async () => {
+test("the CI key's batch of one is answered, or is its own quota_exceeded", { skip: NO_KEY }, async () => {
     const got = await clientFor(STAGING_API, stagingKey()).lookupBatch(['8.8.4.4']);
 
-    // Answered with every field, or that entry's quota_exceeded: the batch returns either way.
-    const { result } = judged(got.get('8.8.4.4'));
-    assert.equal(result.ip, '8.8.4.4');
-    assert.equal(typeof result.capReached, 'boolean', 'every answer to a key says whether it is capped');
+    // The entry is the basics, or the quota's own refusal: the batch returns either way.
+    const { result, spent } = judged(got.get('8.8.4.4'));
+    if (!spent) {
+        assertBasics(result, 'batch entry', { ip: '8.8.4.4', keyed: true });
+    }
 });
 
-// From 1.7.0 the client sends a visitor's user agent. Googlebot's own from one of
-// Google's crawler addresses: while the organization's full answers last the answer
-// names the agent and says whether the address bears it out, in its three
-// documented keys, a batch entry's alike; after them, the call raises with the basics, which carry
-// none. Either way the plain answer carries none.
+// From 1.7.0 the client sends a visitor's user agent. Googlebot's own from one of Google's crawler addresses
+// reaches the API on the lookup and on a batch entry; the verdict that names whether the address bears it out is
+// a paid plan's, so the free key's answer carries none, and neither does the answer to a lookup that sent no
+// agent.
 const SENDS_USER_AGENT = INSTALLED_VERSION.localeCompare('1.7.0', undefined, { numeric: true }) >= 0;
 
-test("the CI key's user agent comes back as its verdict exactly while the full answers last", {
+test("the CI key's user agent is sent, and a free key's answer carries no verdict", {
     skip: NO_KEY || (SENDS_USER_AGENT ? false : `internetdata-web@${INSTALLED_VERSION} sends no user agent`),
 }, async () => {
     const googlebot = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
     const crawler = '66.249.66.1';
-    const { result, capped } = await outcomeOf(
-        () => clientFor(STAGING_API, stagingKey()).lookup(crawler, { userAgent: googlebot }),
-    );
-    assert.equal('user_agent' in result.raw, !capped, 'user_agent is served exactly while the full answers last');
-    if (!capped) {
-        assert.deepEqual(Object.keys(result.raw.user_agent).sort(), ['agent', 'kind', 'verdict']);
-        assert.deepEqual(result.userAgent, result.raw.user_agent);
-        assert.equal(result.userAgent.agent, 'Googlebot');
-        assert.equal(typeof result.userAgent.verdict, 'string');
+    const sent = [];
+    const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
+    const { result, spent } = await outcomeOf(() => keyed.lookup(crawler, { userAgent: googlebot }));
+    assert.ok(sent.every((f) => f.carriedKey), 'the key never reached the wire');
+    assert.deepEqual(sent.map((f) => f.sentUserAgent), [true], 'the lookup carried the visitor\'s user agent');
+    if (!spent) {
+        assert.ok(!('user_agent' in result.raw), 'the verdict is a paid plan\'s');
+        assert.equal(result.userAgent, undefined);
     }
     const plain = await outcomeOf(() => clientFor(STAGING_API, stagingKey()).lookup(crawler));
-    assert.ok(!('user_agent' in plain.result.raw), 'the plain answer carries none');
+    if (!plain.spent) {
+        assert.ok(!('user_agent' in plain.result.raw), 'the plain answer carries none');
+    }
     const batch = await clientFor(STAGING_API, stagingKey()).lookupBatch([crawler], { userAgents: { [crawler]: googlebot } });
     const entry = judged(batch.get(crawler));
-    assert.equal('user_agent' in entry.result.raw, !entry.capped, "a batch entry's user_agent likewise");
+    if (!entry.spent) {
+        assert.ok(!('user_agent' in entry.result.raw), "a batch entry's verdict is a paid plan's too");
+    }
 });
