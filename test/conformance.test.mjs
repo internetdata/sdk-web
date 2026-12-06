@@ -247,6 +247,11 @@ function checkAnswer(c, expect, r) {
             assert.ok(!(k in r[camel(o)]), `${c.name}: ${o}.${k} must be ABSENT, not empty or zero`);
         }
     }
+    for (const [o, members] of Object.entries(expect.presentIn ?? {})) {
+        for (const [k, v] of Object.entries(members)) {
+            assert.deepEqual(r[camel(o)]?.[k], v, `${c.name}: ${o}.${k} should be ${JSON.stringify(v)}`);
+        }
+    }
 }
 
 const LOOKUP_CALLS = {
