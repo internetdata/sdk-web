@@ -13,7 +13,7 @@ export type {
     ProxyDetail, IspproxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
     DnsResolverDetail, BitTorrentDetail, Location, Asn, Company, AbuseContact, Whois, Rwhois, HostedDomains,
     ReverseIp, ReverseAsn, AsnPrefix, DomainDns, DnsAddressRecord, DnsMxRecord, DnsNsRecord, DnsCnameRecord,
-    DomainIpRanges, DomainIpRange, DisposableDetail, DomainHost, CohostedDomains, DomainReverseIp, DomainReverseNs,
-    DomainReverseMx, DomainCompany, DomainWeb, DomainWebLinks, DomainRedirects,
+    DomainIpRanges, DomainIpRangesDomain, DomainIpRange, DisposableDetail, DomainHost, CohostedDomains,
+    DomainReverseIp, DomainReverseNs, DomainReverseMx, DomainCompany, DomainWeb, DomainWebLinks, DomainRedirects,
     DomainBacklinks, Entitlement, EntitlementApikey, EntitlementPlan, EntitlementUsage, BotDetail, UserAgentVerdict,
 } from './types.js';

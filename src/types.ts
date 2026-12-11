@@ -3,8 +3,8 @@ import type {
     CarrierDetail, ClassDetail, Company,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
     DomainBacklinks, DomainCompany, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
-    DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp, DomainReverseMx,
-    DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
+    DomainIpRangesDomain, DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp,
+    DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
     EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse, ProxyDetail,
     PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail,
     Whois,
@@ -14,10 +14,10 @@ export type {
     AbuseContact, AsnHostedDomains, AsnLookupResponse, AsnPrefix, BitTorrentDetail, BotDetail, CarrierDetail,
     ClassDetail, Company,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
-    DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainRedirects, DomainReverseIp,
-    DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
-    EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp,
-    Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
+    DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainIpRangesDomain, DomainRedirects,
+    DomainReverseIp, DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey,
+    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail, PubproxyDetail,
+    ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
 };
 
 // Members every answer carries that a type written out by hand before 1.5.0 lacks.
