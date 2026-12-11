@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.4.0 - 2026-12-11
+
+### Features
+
+- Read the domains an organization's IP ranges are listed under: ip_ranges.domains and a range's domain ([`20a790e`](https://github.com/internetdata/sdk-web/commit/20a790e4587b843d335e7e70eadeb27b46eb6dd6))
+
+### Fixes
+
+- Spec 2026.12.06: is_pubproxy names its 90-day window ([`30c4d87`](https://github.com/internetdata/sdk-web/commit/30c4d87ed115c3dffa9507c494b142a2e2482438))
+
 ## 2.3.0 - 2026-12-05
 
 ### Features
