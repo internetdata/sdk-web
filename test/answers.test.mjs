@@ -229,7 +229,9 @@ test('a paid domain answer carries the domains its IP ranges are listed under', 
     // The corpus's answer carries both members, so the plain one is a copy with them deleted.
     const ungrouped = structuredClone(DOMAIN_PAID);
     delete ungrouped.ip_ranges.domains;
-    for (const range of ungrouped.ip_ranges.ranges) delete range.domain;
+    for (const range of ungrouped.ip_ranges.ranges) {
+        delete range.domain;
+    }
     assert.equal('domains' in ungrouped.ip_ranges, false);
     assert.equal(ungrouped.ip_ranges.ranges.some((range) => 'domain' in range), false);
     const plain = await rawClient(body(JSON.stringify(ungrouped))).client.lookupDomain('example.com');
