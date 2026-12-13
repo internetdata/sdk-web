@@ -226,7 +226,13 @@ test('a paid domain answer carries the domains its IP ranges are listed under', 
     assert.equal(grouped.ipRanges.ranges[2].country, 'DE');
     assert.deepEqual(grouped.raw.ip_ranges, ranges);
 
-    const plain = await rawClient(body(JSON.stringify(DOMAIN_PAID))).client.lookupDomain('example.com');
+    // The corpus's answer carries both members, so the plain one is a copy with them deleted.
+    const ungrouped = structuredClone(DOMAIN_PAID);
+    delete ungrouped.ip_ranges.domains;
+    for (const range of ungrouped.ip_ranges.ranges) delete range.domain;
+    assert.equal('domains' in ungrouped.ip_ranges, false);
+    assert.equal(ungrouped.ip_ranges.ranges.some((range) => 'domain' in range), false);
+    const plain = await rawClient(body(JSON.stringify(ungrouped))).client.lookupDomain('example.com');
     assert.equal(plain.ipRanges.domains, undefined);
     assert.equal('domains' in plain.ipRanges, false);
     assert.equal(plain.ipRanges.ranges[0].domain, undefined);
