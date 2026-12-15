@@ -134,6 +134,15 @@ test('every refusal maps to the kind the corpus pins', async () => {
     }
 });
 
+// An error and an rc that are both empty say nothing, so the message is the status's.
+test('an empty error and an empty rc read as the status', async () => {
+    const c8n = client({ status: 403, body: { error: '', rc: '' } });
+    await assert.rejects(
+        () => c8n.client.lookup('146.70.116.130'),
+        (err) => err.kind === 'forbidden' && err.message === 'request failed with status 403',
+    );
+});
+
 // Retries on, so a classifier that marks one of these retryable sends more than
 // one request.
 test('a refusal the corpus pins as not retryable is sent once, with retries on', async () => {

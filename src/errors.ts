@@ -176,7 +176,8 @@ export function errorFromEntry(entry: { status: number, error: string }): Intern
  * The message an error envelope carries. The lookup and entitlement endpoints
  * answer an error as `error`, while the authorization server's own failure is
  * `{"rc": ...}`. Both are read here so a caller never has to know which one they
- * hit.
+ * hit. An empty `error` is no message, so the `rc` beside it is read, as a
+ * non-empty `error` still wins over it.
  *
  * Deliberately not an enum, in the spec or here: a code added later must stay
  * readable to a client generated today, and the string IS the message a caller
@@ -187,11 +188,10 @@ export function messageFromBody(body: unknown): string | undefined {
         return undefined;
     }
     const b = body as Record<string, unknown>;
-    if (typeof b.error === 'string') {
-        return b.error;
-    }
-    if (typeof b.rc === 'string') {
-        return b.rc;
+    for (const message of [b.error, b.rc]) {
+        if (typeof message === 'string' && message !== '') {
+            return message;
+        }
     }
     return undefined;
 }
