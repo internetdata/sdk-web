@@ -124,15 +124,15 @@ export interface Result {
 
     location: Location;
     asn: Asn;
-    /** Who uses the address: a paid plan's. Absent on a free key. */
+    /** Who uses the address: on a paid plan that includes it. Absent on a free key. */
     company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /** Where to report abuse: a paid plan's. Absent on a free key. */
+    /** Where to report abuse: on a paid plan that includes it. Absent on a free key. */
     abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
-    /** The registered domains resolving to the address, how many and the 10 most popular: a paid plan's. */
+    /** The registered domains resolving to the address, how many and the 10 most popular: on a paid plan that includes it. */
     reverseIp?: ReverseIp;
     /** @deprecated `reverseIp` under its former name, the same object, served until the next major version. */
     hostedDomains?: HostedDomains;
@@ -169,7 +169,7 @@ export interface AsnResult {
     peers?: number[];
     numDownstreams?: number;
     downstreams?: number[];
-    /** The registered domains the AS hosts, how many and the 10 most popular: a paid plan's. */
+    /** The registered domains the AS hosts, how many and the 10 most popular: on a paid plan that includes it. */
     reverseAsn?: ReverseAsn;
     /** @deprecated `reverseAsn` under its former name, the same object, served until the next major version. */
     hostedDomains?: AsnHostedDomains;

@@ -30,7 +30,7 @@ It runs in Chrome and Edge 109, Firefox 115 ESR and Safari 16.4 or newer. TypeSc
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup throws `quota_exceeded` until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)). `result.company` and `result.abuse` are `undefined` on a free key. In an extension or an internal tool the address calling is the person's own, so `myIp` tells you about them:
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup throws `quota_exceeded` until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)). `result.company` and `result.abuse` are `undefined` on a free key, and on a paid plan that does not include them. In an extension or an internal tool the address calling is the person's own, so `myIp` tells you about them:
 
 ```js
 import { InternetData } from 'internetdata-web';
@@ -46,9 +46,9 @@ console.log(result.location.country);   // the ISO 3166 country code
 console.log(result.asn.name);           // the network announcing it
 ```
 
-### On the Data plan
+### On a paid plan
 
-Where the key stays private (see above), the Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the five proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
+Where the key stays private (see above), a paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the five proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
 
 ```js
 const result = await client.lookup('146.70.116.130');
@@ -94,7 +94,7 @@ console.log(domain.isRegistered);   // true
 console.log(domain.dns?.mx);        // on a paid plan
 ```
 
-A free key answers an AS's registry row, and whether a domain is registered and which record types it has. A paid plan adds the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and reverse ASN (`reverseAsn`, the domains it hosts), and the domain's records, IP ranges with the domains they are listed under (`ipRanges.domains`), whether it is disposable, the network behind each of its addresses, reverse IP (`reverseIp`, the other domains on its first IPv4 address), reverse NS and MX (`reverseNs`, `reverseMx`, the domains naming it their nameserver or mail server), its `company`, what its home page says and links to, and the domains whose home pages redirect or link to it. A paid plan's address lookup carries `reverseIp` too, the domains resolving to the address. `hostedDomains` and `cohostedDomains` are deprecated names of `reverseAsn` and `reverseIp`, served beside them until the next major version. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
+A free key answers an AS's registry row, and whether a domain is registered and which record types it has. A paid plan adds, by its tier, the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and reverse ASN (`reverseAsn`, the domains it hosts), and the domain's records, IP ranges with the domains they are listed under (`ipRanges.domains`), whether it is disposable, the network behind each of its addresses, reverse IP (`reverseIp`, the other domains on its first IPv4 address), reverse NS and MX (`reverseNs`, `reverseMx`, the domains naming it their nameserver or mail server), its `company`, what its home page says and links to, and the domains whose home pages redirect or link to it. Each is absent on a plan that does not include it. A paid plan's address lookup carries `reverseIp` too, the domains resolving to the address, on a plan that includes it. `hostedDomains` and `cohostedDomains` are deprecated names of `reverseAsn` and `reverseIp`, served beside them until the next major version. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
 
 ### Your own address
 
@@ -107,7 +107,7 @@ It is never cached, since which address the browser is calling from is the quest
 
 ### A visitor's user agent
 
-Pass the `User-Agent` of the client you are deciding on, and on a paid plan the answer's `userAgent` names the agent it claims to be and whether this address bears that out: `verified` when the agent's operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing can confirm, `not_bot` for a browser, an app or a script. Check for the values you know: one the API adds later comes back as the string it served.
+Pass the `User-Agent` of the client you are deciding on, and on a paid plan that includes it the answer's `userAgent` names the agent it claims to be and whether this address bears that out: `verified` when the agent's operator vouches for the address, `spoofed` when it does not, `unverifiable` for a bot nothing can confirm, `not_bot` for a browser, an app or a script. Check for the values you know: one the API adds later comes back as the string it served.
 
 ```js
 const result = await client.lookup('66.249.66.1', {
@@ -128,8 +128,8 @@ const results = await client.lookupBatch(['66.249.66.1', '146.70.116.130'], {
 
 ```js
 const ent = await client.myEntitlement();
-console.log(ent.plan.key);          // data_4
-console.log(ent.plan.name);         // Data, the name to show
+console.log(ent.plan.key);          // the plan's key, which is never renamed
+console.log(ent.plan.name);         // the plan's name, the one to show
 console.log(ent.usage.requests);    // 580
 console.log(ent.usage.window_end);  // when the quota resets
 ```
