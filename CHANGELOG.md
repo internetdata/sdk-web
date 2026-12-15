@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.4.1 - 2026-12-15
+
+### Fixes
+
+- An empty error message falls back to the API's rc ([`5b073e1`](https://github.com/internetdata/sdk-web/commit/5b073e1cf2ad43d42a3ec5f7c2f4a9f41dfd0d6e))
+- README: a paid plan, at the volume you need, with no plan named ([`c1964e2`](https://github.com/internetdata/sdk-web/commit/c1964e29569f4da64e2e51dc6b4bfe0c8b0d0617))
+- Spec 2026.12.14.2: what a paid plan answers, with no plan named ([`b1c6551`](https://github.com/internetdata/sdk-web/commit/b1c655128b7a4f65bbb6a0392ee814106ad0b015))
+- Spec 2026.12.14: an ISP proxy's medium confidence, reworded ([`222c685`](https://github.com/internetdata/sdk-web/commit/222c68558b3d22f93ec2db4abd242ab6f98127bc))
+- Spec 2026.12.12.2: two response examples follow what the API answers ([`c531977`](https://github.com/internetdata/sdk-web/commit/c5319778357392a1a1576319918a39091eafbd3d))
+
 ## 2.4.0 - 2026-12-11
 
 ### Features
