@@ -120,7 +120,7 @@ export class CappedAnswerError<R = Result | AsnResult | DomainResult> extends In
     constructor(result: R) {
         super(
             'quota_exceeded',
-            "this organization's lookups with every field are used up; this answer has the basics",
+            "this organization's quota is used up; this answer has the basics",
             200, undefined, result,
         );
         this.name = 'CappedAnswerError';
