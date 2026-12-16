@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.5.0 - 2026-12-16
+
+### Features
+
+- Read the place an address serves: isPlace and place ([`3e91dbb`](https://github.com/internetdata/sdk-web/commit/3e91dbb7aea4758d5f729f687374a6d487cc76ec))
+
+### Fixes
+
+- A capped answer's message says the organization's quota is used up ([`b49c516`](https://github.com/internetdata/sdk-web/commit/b49c51665e326d1554caab392944edebebecb0ca))
+
 ## 2.4.1 - 2026-12-15
 
 ### Fixes
