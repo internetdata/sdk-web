@@ -291,6 +291,15 @@ test('a member of the wrong type is a retried server_error carrying its status',
             ...lookup, ispproxy: { ...ISP.ispproxy, confidence: 1 },
         }],
         'an ispproxy provider of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, provider: 1 } }],
+        'is_place as "yes"': [look, { ...lookup, is_place: 'yes' }],
+        'place as "x"': [look, { ...lookup, place: 'x' }],
+        'a place name of 1': [look, { ...lookup, place: { ...ISP.place, name: 1 } }],
+        'a place iata of true': [look, { ...lookup, place: { ...ISP.place, iata: true } }],
+        'a place latitude of "x"': [look, { ...lookup, place: { ...ISP.place, latitude: 'x' } }],
+        'a place latitude of "51.4775"': [look, { ...lookup, place: { ...ISP.place, latitude: '51.4775' } }],
+        'a place longitude of "x"': [look, { ...lookup, place: { ...ISP.place, longitude: 'x' } }],
+        'a place longitude of true': [look, { ...lookup, place: { ...ISP.place, longitude: true } }],
+        'a place longitude of {}': [look, { ...lookup, place: { ...ISP.place, longitude: {} } }],
         'dcproxy hits of "3"': [look, {
             ...lookup, dcproxy: { provider: '', provider_name: '', first_seen: '', last_seen: '', hits: '3',
                 hits_days_pct: 1, providers_num: 1 },
@@ -623,7 +632,8 @@ test('each checked member list is every required member of its generated type', 
     }
     // A detail object requires nothing, which is what lets `{}` stand under a false flag.
     for (const name of ['ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
-        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
+        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail',
+        'BotDetail', 'PlaceDetail']) {
         assert.deepEqual(required(name), [], name);
     }
 });
@@ -677,7 +687,7 @@ function typeTables(shapes) {
         BatchLookupError: shapes.BATCH_ERROR_TYPES, Entitlement: shapes.ENTITLEMENT_TYPES,
         EntitlementApikey: shapes.ENTITLEMENT_APIKEY_TYPES, EntitlementPlan: shapes.ENTITLEMENT_PLAN_TYPES,
         EntitlementUsage: shapes.ENTITLEMENT_USAGE_TYPES, BotDetail: shapes.BOT_DETAIL_TYPES,
-        UserAgentVerdict: shapes.USER_AGENT_VERDICT_TYPES,
+        PlaceDetail: shapes.PLACE_DETAIL_TYPES, UserAgentVerdict: shapes.USER_AGENT_VERDICT_TYPES,
     };
 }
 

@@ -5,9 +5,9 @@ import type {
     DomainBacklinks, DomainCompany, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
     DomainIpRangesDomain, DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp,
     DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey, EntitlementPlan,
-    EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse, ProxyDetail,
-    PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail,
-    Whois,
+    EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse, PlaceDetail,
+    ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail,
+    UserAgentVerdict, WebDetail, Whois,
 } from './generated/types.gen.js';
 
 export type {
@@ -16,8 +16,9 @@ export type {
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
     DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainIpRangesDomain, DomainRedirects,
     DomainReverseIp, DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Entitlement, EntitlementApikey,
-    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail, PubproxyDetail,
-    ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict, WebDetail, Whois,
+    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, PlaceDetail, ProxyDetail,
+    PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, UserAgentVerdict,
+    WebDetail, Whois,
 };
 
 // Members every answer carries that a type written out by hand before 1.5.0 lacks.
@@ -80,6 +81,11 @@ export interface Result {
      * company's crawler. On a paid plan; absent on a free key. `bot` says whose.
      */
     isBot?: boolean;
+    /**
+     * In IP Place: the address's range serves a place, such as an airport, a hotel or a campus. On a paid plan;
+     * absent on a free key. `place` says which.
+     */
+    isPlace?: boolean;
     isAnycast: boolean;
     /**
      * In Carrier IP, as the six flags after it are each in their own dataset: on a paid plan.
@@ -113,6 +119,12 @@ export interface Result {
     cdn?: ClassDetail;
     /** Whose bot uses the address, what it does and whether its operator vouches for it. `{}` when `isBot` is false. */
     bot?: BotDetail;
+    /**
+     * What the range serves: its category, name, brand, city, country, an airport's IATA code and how sure the
+     * match is, with the place's own `latitude` and `longitude` where the plan includes them, `null` where the
+     * place has no known point. `{}` when `isPlace` is false.
+     */
+    place?: PlaceDetail;
     carrier?: CarrierDetail;
     satellite?: SatelliteDetail;
     ssh?: SshDetail;
@@ -227,7 +239,7 @@ const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> =
     is_pubproxy: 'isPubproxy', is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast',
     is_carrier: 'isCarrier', is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
     is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot',
-    cap_reached: 'capReached', bot: 'bot', user_agent: 'userAgent',
+    is_place: 'isPlace', cap_reached: 'capReached', bot: 'bot', place: 'place', user_agent: 'userAgent',
     vpn: 'vpn', tor: 'tor', relay: 'relay', resproxy: 'resproxy', dcproxy: 'dcproxy', mobproxy: 'mobproxy',
     ispproxy: 'ispproxy', pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier',
     satellite: 'satellite', ssh: 'ssh', smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver',

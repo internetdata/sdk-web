@@ -303,3 +303,86 @@ test('an ISP proxy reads as served, a free answer lacks it, and a bogon carries 
         assert.equal((await served.lookup(IP)).ispproxy.confidence, confidence);
     }
 });
+
+// IP Place is a paid plan's answer: `is_place` and `place` read as served, a free key's answer lacks both and a
+// bogon carries both empty. The place's point is a double, or `null` where it is not known, and is never read as 0.
+const PLACE = ISP.place;
+
+test('a place reads as served, its point a double or null, and a free answer and a bogon read as sent', async () => {
+    assert.equal(ISP.is_place, true);
+    assert.equal(typeof PLACE.latitude, 'number');
+    assert.equal(typeof PLACE.longitude, 'number');
+    // One address is a lookup, two a batch.
+    const batchOf = (answer) => ([...ips]) => (
+        ips.length === 1
+            ? answer(ips[0])
+            : { results: Object.fromEntries(ips.map((ip) => [ip, answer(ip)])), errors: {} }
+    );
+    const readers = (client) => async () => [
+        await client.lookup(IP), await client.myIp(), (await client.lookupBatch([IP, OTHER])).get(OTHER),
+    ];
+    const read = (place) => readers(clientFor(batchOf((ip) => ({ ...ISP, ip: ip, place: place }))))();
+    for (const r of await read(PLACE)) {
+        assert.equal(r.isPlace, true);
+        assert.deepEqual(r.place, PLACE);
+        assert.equal(r.place.latitude, PLACE.latitude);
+        assert.equal(r.place.longitude, PLACE.longitude);
+        assert.equal(r.raw.is_place, true);
+        assert.deepEqual(Object.keys(r.place).sort(),
+            ['brand', 'category', 'city', 'confidence', 'country', 'iata', 'latitude', 'longitude', 'name']);
+    }
+    const points = {
+        'no known point': { latitude: null, longitude: null },
+        'a known latitude alone': { latitude: 51.4775, longitude: null },
+        'a known longitude alone': { latitude: null, longitude: -0.46139 },
+        'whole degrees': { latitude: 51, longitude: -1 },
+        'the equator and the meridian': { latitude: 0, longitude: 0 },
+        'the extremes': { latitude: -90, longitude: 180 },
+        'a double to its last digit': { latitude: 1.0000000000000002, longitude: -0.1 },
+    };
+    for (const [name, point] of Object.entries(points)) {
+        const place = { ...PLACE, ...point };
+        for (const r of await read(place)) {
+            assert.deepEqual(r.place, place, name);
+            assert.strictEqual(r.place.latitude, point.latitude, `${name}: latitude`);
+            assert.strictEqual(r.place.longitude, point.longitude, `${name}: longitude`);
+            assert.deepEqual(r.raw.place, place, name);
+        }
+    }
+    for (const r of await read({ ...PLACE, latitude: null, longitude: null })) {
+        assert.notEqual(r.place.latitude, 0);
+        assert.notEqual(r.place.longitude, 0);
+        assert.equal(r.place.latitude ?? 'unknown', 'unknown');
+    }
+    // A plan without the point leaves both out, and every member of a place is optional.
+    const { latitude: _latitude, longitude: _longitude, ...pointless } = PLACE;
+    for (const r of await read(pointless)) {
+        assert.ok(!('latitude' in r.place));
+        assert.ok(!('longitude' in r.place));
+        assert.equal(r.place.latitude, undefined);
+        assert.deepEqual(r.place, pointless);
+    }
+    for (const r of await read({ category: 'airport' })) {
+        assert.deepEqual(r.place, { category: 'airport' });
+    }
+    const free = clientFor(batchOf((ip) => served(ip)));
+    for (const r of [await free.lookup(IP), await free.myIp(), (await free.lookupBatch([IP, OTHER])).get(OTHER)]) {
+        assert.ok(!('isPlace' in r));
+        assert.ok(!('place' in r));
+        assert.ok(!('is_place' in r.raw));
+        assert.ok(!('place' in r.raw));
+    }
+    const off = clientFor(([ip]) => ({ ...PAID, ip: ip, is_place: false, place: {} }));
+    const flagOff = await off.lookup(IP);
+    assert.equal(flagOff.isPlace, false);
+    assert.deepEqual(flagOff.place, {});
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(bogon.isPlace, false);
+    assert.deepEqual(bogon.place, {});
+    assert.equal(bogon.raw.is_place, false);
+    assert.deepEqual(bogon.raw.place, {});
+    for (const confidence of ['high', 'low', 'certain', '']) {
+        const served = clientFor(([ip]) => ({ ...ISP, ip: ip, place: { ...PLACE, confidence: confidence } }));
+        assert.equal((await served.lookup(IP)).place.confidence, confidence);
+    }
+});

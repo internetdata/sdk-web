@@ -15,5 +15,6 @@ export type {
     ReverseIp, ReverseAsn, AsnPrefix, DomainDns, DnsAddressRecord, DnsMxRecord, DnsNsRecord, DnsCnameRecord,
     DomainIpRanges, DomainIpRangesDomain, DomainIpRange, DisposableDetail, DomainHost, CohostedDomains,
     DomainReverseIp, DomainReverseNs, DomainReverseMx, DomainCompany, DomainWeb, DomainWebLinks, DomainRedirects,
-    DomainBacklinks, Entitlement, EntitlementApikey, EntitlementPlan, EntitlementUsage, BotDetail, UserAgentVerdict,
+    DomainBacklinks, Entitlement, EntitlementApikey, EntitlementPlan, EntitlementUsage, BotDetail, PlaceDetail,
+    UserAgentVerdict,
 } from './types.js';
