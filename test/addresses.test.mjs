@@ -115,3 +115,26 @@ test('isBogon of anything but a string is false', () => {
         assert.equal(client.isBogon(ip), false, String(ip));
     }
 });
+
+// A lone surrogate has no UTF-8 form, so no request carries it as written.
+test('an address, a domain or an AS holding a lone surrogate is refused before anything is sent', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch });
+    const lone = String.fromCharCode(0xd800);
+    for (const [name, call] of [
+        ['ip', () => client.lookup(`8.8.8.8${lone}`)],
+        ['ip', () => client.lookup(`2606:4700:4700::1111%${lone}`)],
+        ['ip', () => client.lookup(`fe80::1%${lone}`)],
+        ['ips', () => client.lookupBatch([`8.8.8.8${lone}`])],
+        ['ips', () => client.lookupBatch(['1.1.1.1', `2606:4700:4700::1111%${lone}`])],
+        ['domain', () => client.lookupDomain(`example.com${lone}`)],
+        ['asn', () => client.lookupAsn(`9009${lone}`)],
+    ]) {
+        await assert.rejects(call, refused(`${name} must be well-formed Unicode, with no lone surrogate`), name);
+    }
+    assert.deepEqual(o.seen, []);
+
+    // A surrogate pair is one character, and is sent.
+    await client.lookupBatch([`1.1.1.1${String.fromCodePoint(0x1f600)}`]);
+    assert.equal(o.seen.length, 1);
+});

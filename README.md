@@ -265,7 +265,7 @@ try {
 }
 ```
 
-`kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
+`kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`. An address, domain or AS number holding a lone UTF-16 surrogate is a `bad_request`, with nothing sent.
 
 Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a 429 without `Retry-After` is `quota_exceeded`: the organization's quota is spent (or a paid key's overage cap is reached), or, with no key, your address has used its own quota. It lasts until the quota resets, so the library never retries it. It is also status 200, with the answer as `err.result`, for an answer whose `capReached` is true, as above.
 

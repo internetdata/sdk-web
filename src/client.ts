@@ -220,7 +220,8 @@ export class InternetData {
      * judged, sent and cached in its canonical text (RFC 5952), so every spelling of
      * one address is one cache entry, one stored entry and one request. Anything
      * that is not an IP address is refused as `bad_request` before it is sent: an AS
-     * is `lookupAsn`'s, and a domain `lookupDomain`'s.
+     * is `lookupAsn`'s, and a domain `lookupDomain`'s. So is one holding a lone
+     * surrogate, as every argument a lookup sends is.
      *
      * With `userAgent`, the answer is cached, stored and shared on the address and
      * that agent together: apart from the address's plain answer and from another
