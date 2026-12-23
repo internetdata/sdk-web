@@ -103,7 +103,7 @@ test('a domain that is not a string, and an AS number that is neither number nor
         await assert.rejects(() => client.lookupDomain(domain), refused('domain must be a string'), String(domain));
     }
     for (const asn of [undefined, null, {}, [9009]]) {
-        await assert.rejects(() => client.lookupAsn(asn), refused('asn must be a number or a string'), String(asn));
+        await assert.rejects(() => client.lookupAsn(asn), refused('asn must be a number'), String(asn));
     }
     assert.deepEqual(o.seen, []);
 });

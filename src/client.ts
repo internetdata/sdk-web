@@ -395,7 +395,8 @@ export class InternetData {
      * and the batch still returns. A per-call
      * `concurrency` below 1 is refused as `bad_request` before anything is sent,
      * and so is an `ips` that is a string or not iterable, or holds anything but
-     * strings.
+     * strings, or a string with a lone surrogate. Those are the caller's to fix, so
+     * the whole call is refused rather than that one entry.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
      * answer keyed as you passed it. So is an IPv6 address, looked up in its
      * canonical text (RFC 5952): several spellings of one address send it once,
@@ -654,7 +655,7 @@ function checkDomain(domain: unknown): void {
 /** An AS number, or the string a caller without types holds it in. */
 function checkAsn(asn: unknown): void {
     if (typeof asn !== 'number' && typeof asn !== 'bigint' && typeof asn !== 'string') {
-        throw new InternetDataError('bad_request', 'asn must be a number or a string');
+        throw new InternetDataError('bad_request', 'asn must be a number');
     }
     checkWellFormed('asn', asn);
 }

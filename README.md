@@ -153,7 +153,7 @@ for (const [ip, result] of results) {
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. A list holding something no request can carry, such as a value that is not a string or an address with a lone UTF-16 surrogate, is refused whole as `bad_request`, with nothing sent.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each request may take are configurable per call:
 
