@@ -103,7 +103,8 @@ export interface LookupOptions extends CallOptions {
      * The `User-Agent` of the client that came from this address. On a paid plan that includes
      * it, the answer's `userAgent` then names the agent it claims to be and whether
      * this address bears that out. The empty string sends none, and a longer one than the API's
-     * 1024 characters is sent whole for the API to cut.
+     * 1024 characters is sent whole for the API to cut. One holding a lone surrogate, which is
+     * not well-formed Unicode, is refused as `bad_request`.
      */
     userAgent?: string;
 }
@@ -678,7 +679,16 @@ function checkUserAgent(userAgent: unknown): string | undefined {
     if (typeof userAgent !== 'string') {
         throw new InternetDataError('bad_request', `userAgent must be a string, got ${typeof userAgent}`);
     }
+    checkWellFormed('userAgent', userAgent);
     return userAgent;
+}
+
+// A lone surrogate has no UTF-8 form, so no request carries it as written. `isWellFormed` is newer
+// than the browsers this library supports.
+function checkWellFormed(name: string, value: unknown): void {
+    if (typeof value === 'string' && /\p{Surrogate}/u.test(value)) {
+        throw new InternetDataError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
+    }
 }
 
 /** A batch's user agents, keyed by each address as the batch sends it, every empty one dropped. */
