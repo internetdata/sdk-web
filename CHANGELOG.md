@@ -2,6 +2,21 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.5.1 - 2026-12-23
+
+### Fixes
+
+- Refuse an address, domain or AS number holding a lone surrogate ([`dc1bd1e`](https://github.com/internetdata/sdk-web/commit/dc1bd1e14737cebe1e6f285fcad40c6ba12d0443))
+- Refuse a user agent holding a lone surrogate ([`5fb6d29`](https://github.com/internetdata/sdk-web/commit/5fb6d2951e5435ca662ded9d41447c0e4855ed6d))
+- Refuse an address, domain or AS number of the wrong type ([`cbb1dea`](https://github.com/internetdata/sdk-web/commit/cbb1dea145f75e260213e4d21e634d0e9d4c7a79))
+- Cache: hold at most 8,388,608 addresses, so a full one can evict ([`9f1cfa7`](https://github.com/internetdata/sdk-web/commit/9f1cfa772b1e3385adfdefdd12be3af7af7cb351))
+- Refuse a cache size above 16,777,216 ([`30e8e5b`](https://github.com/internetdata/sdk-web/commit/30e8e5b91facb8947f1828789c50b260eef1e228))
+- Cache: one entry for every spelling of an IPv6 address ([`cf75594`](https://github.com/internetdata/sdk-web/commit/cf75594a9a6f0d89e70aaa6c138829784e1521fd))
+- A zoned IPv6 address is judged without its zone ([`046866b`](https://github.com/internetdata/sdk-web/commit/046866b2356846059725ad7f487198566683f1dc))
+- Spec 2026.12.22.2: a spent quota, and is_tor as any Tor node ([`28b81a9`](https://github.com/internetdata/sdk-web/commit/28b81a9fa14eb6101404b5c63baee0a732807abc))
+- Spec 2026.12.22: the 429 for keyless lookups, and how sure a confidence is ([`4a1d977`](https://github.com/internetdata/sdk-web/commit/4a1d977a66d4b027a4315d40600476c38ef6c716))
+- Re-pin the spec to 2026.12.19: other_origins items are int64 ([`4aa0ec0`](https://github.com/internetdata/sdk-web/commit/4aa0ec00ac0a366b4b1e02e7140d96f27e98014e))
+
 ## 2.5.0 - 2026-12-16
 
 ### Features
