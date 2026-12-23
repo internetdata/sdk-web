@@ -63,7 +63,7 @@ An extension can sign its user in rather than ask them to paste a key: see Sign 
 
 ### When the quota is spent
 
-The API answers a spent quota with a `429`, thrown as `quota_exceeded`. An answer whose `capReached` is true (none is today) throws a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded`, status 200, never retried, with the answer as the error's `result`, always present, so an integration never runs on without the fields it was built on. Catch it to carry on:
+The API answers a spent quota with a `429`, thrown as `quota_exceeded`. An address using no key has its own quota too. An answer whose `capReached` is true (none is today) throws a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded`, status 200, never retried, with the answer as the error's `result`, always present, so an integration never runs on without the fields it was built on. Catch it to carry on:
 
 ```js
 import { CappedAnswerError, InternetData } from 'internetdata-web';
@@ -267,7 +267,7 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a 429 without `Retry-After` is `quota_exceeded`: the organization's quota is spent (or a paid key's overage cap is reached), and it lasts until the quota resets, so the library never retries it. It is also status 200, with the answer as `err.result`, for an answer whose `capReached` is true, as above.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a 429 without `Retry-After` is `quota_exceeded`: the organization's quota is spent (or a paid key's overage cap is reached), or, with no key, your address has used its own quota. It lasts until the quota resets, so the library never retries it. It is also status 200, with the answer as `err.result`, for an answer whose `capReached` is true, as above.
 
 A request the browser never got an answer to is a retryable `network` error carrying what the browser said: offline, blocked by an extension, or refused by the page's Content-Security-Policy.
 
