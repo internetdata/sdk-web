@@ -1,11 +1,11 @@
 // What `lookup`, `lookupBatch` and `isBogon` make of what they are handed before anything is sent: an
-// IPv6 address with a zone.
+// IPv6 address with a zone, and a value that is no address, domain or AS number.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { InternetData } from '../dist/index.js';
+import { InternetData, InternetDataError, isBogon } from '../dist/index.js';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
@@ -62,4 +62,56 @@ test('a zone on an IPv4 address makes no address of it', async () => {
     const client = new InternetData({ fetch: o.fetch });
     await assert.rejects(() => client.lookup('10.0.0.1%eth0'), (err) => err.kind === 'bad_request');
     assert.deepEqual(o.seen, []);
+});
+
+const NOT_STRINGS = [undefined, null, 5, {}, ['1.1.1.1'], new URL('http://1.1.1.1')];
+
+function refused(message) {
+    return (err) => {
+        assert.ok(err instanceof InternetDataError, `wrong error type: ${err}`);
+        assert.equal(err.kind, 'bad_request');
+        assert.equal(err.message, message);
+        return true;
+    };
+}
+
+// A string is iterable, so it was read as a batch of its characters.
+test('a batch that is a string, no iterable or holding a non-string is a bad_request before any request', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch });
+    const batches = ['8.8.8.8', '', undefined, null, 5, {}, [8], ['1.1.1.1', null], new Set(['1.1.1.1', 5])];
+    for (const ips of batches) {
+        await assert.rejects(
+            () => client.lookupBatch(ips), refused('ips must be an array of address strings'), String(ips),
+        );
+    }
+    assert.deepEqual(o.seen, []);
+
+    function* listed() {
+        yield '1.1.1.1';
+        yield '10.0.0.1';
+    }
+    assert.deepEqual([...(await client.lookupBatch(listed())).keys()], ['1.1.1.1', '10.0.0.1']);
+    assert.deepEqual([...(await client.lookupBatch(new Set(['9.9.9.9']))).keys()], ['9.9.9.9']);
+    assert.equal((await client.lookupBatch([])).size, 0);
+});
+
+test('a domain that is not a string, and an AS number that is neither number nor string, is a bad_request', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch });
+    for (const domain of NOT_STRINGS) {
+        await assert.rejects(() => client.lookupDomain(domain), refused('domain must be a string'), String(domain));
+    }
+    for (const asn of [undefined, null, {}, [9009]]) {
+        await assert.rejects(() => client.lookupAsn(asn), refused('asn must be a number or a string'), String(asn));
+    }
+    assert.deepEqual(o.seen, []);
+});
+
+test('isBogon of anything but a string is false', () => {
+    const client = new InternetData();
+    for (const ip of NOT_STRINGS) {
+        assert.equal(isBogon(ip), false, String(ip));
+        assert.equal(client.isBogon(ip), false, String(ip));
+    }
 });

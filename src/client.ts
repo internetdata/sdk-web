@@ -310,9 +310,11 @@ export class InternetData {
      * Whois record and every prefix it announces among them.
      *
      * Sent as given and not cached. The API refuses a number it cannot read as
-     * `bad_request`. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
+     * `bad_request`, and anything that is neither a number nor a string is refused
+     * before it is sent. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
      */
     async lookupAsn(asn: number, options: CallOptions = {}): Promise<AsnResult> {
+        checkAsn(asn);
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         return capped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupAsn({
@@ -329,9 +331,11 @@ export class InternetData {
      * whether it is a disposable email domain among them.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
-     * `bad_request`. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
+     * `bad_request`, and anything that is not a string is refused before it is
+     * sent. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
+        checkDomain(domain);
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         return capped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupDomain({
@@ -386,7 +390,9 @@ export class InternetData {
      * is true (none is today) is `quota_exceeded` the way a lookup's is, fresh or from
      * the cache: its value is that error, carrying the entry's answer as `result`,
      * and the batch still returns. A per-call
-     * `concurrency` below 1 is refused as `bad_request` before anything is sent.
+     * `concurrency` below 1 is refused as `bad_request` before anything is sent,
+     * and so is an `ips` that is a string or not iterable, or holds anything but
+     * strings.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
      * answer keyed as you passed it. So is an IPv6 address, looked up in its
      * canonical text (RFC 5952): several spellings of one address send it once,
@@ -409,7 +415,7 @@ export class InternetData {
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
-        const asked = [...new Set(ips)];
+        const asked = [...new Set(checkAddresses(ips))];
         const sent = asked.map(wireAddress);
         const unique = [...new Set(sent)];
         const out = new Map<string, Result | InternetDataError>();
@@ -618,6 +624,31 @@ function apexOf(baseUrl: string): string {
     return baseUrl.replace(/^(https?:\/\/)api(?:-([^./:@]+))?\./i, (_, scheme: string, env?: string) => (
         env === undefined ? scheme : `${scheme}${env}.`
     ));
+}
+
+/** A batch's addresses, listed. A string is iterable too, and read so is a batch of its characters. */
+function checkAddresses(ips: unknown): string[] {
+    const iterable = typeof ips !== 'string'
+        && typeof (ips as Partial<Iterable<unknown>> | null | undefined)?.[Symbol.iterator] === 'function';
+    const listed = iterable ? [...(ips as Iterable<unknown>)] : null;
+    if (listed === null || !listed.every((ip): ip is string => typeof ip === 'string')) {
+        throw new InternetDataError('bad_request', 'ips must be an array of address strings');
+    }
+    return listed;
+}
+
+// A missing domain was sent as the path's own placeholder.
+function checkDomain(domain: unknown): void {
+    if (typeof domain !== 'string') {
+        throw new InternetDataError('bad_request', 'domain must be a string');
+    }
+}
+
+/** An AS number, or the string a caller without types holds it in. */
+function checkAsn(asn: unknown): void {
+    if (typeof asn !== 'number' && typeof asn !== 'bigint' && typeof asn !== 'string') {
+        throw new InternetDataError('bad_request', 'asn must be a number or a string');
+    }
 }
 
 /**
