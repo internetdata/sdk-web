@@ -32,6 +32,7 @@ const CAPPED = '146.70.116.200';
 const capped = (ip) => ({ ...served(ip), cap_reached: true });
 const ASN = CORPUS.lookup.find((c) => c.name === 'asn-free-answer').body;
 const DOMAIN = CORPUS.lookup.find((c) => c.name === 'domain-free-answer').body;
+const SPELLINGS = CORPUS.ipv6Spellings;
 // An origin that is not a secure context: plain http on a name that is not loopback.
 const PLAIN_HOST = 'plain.test';
 // The headers the API's CORS policy admits, the CORS-safelisted ones, and those only
@@ -168,6 +169,42 @@ test('a bogon is answered without a request', async () => {
     assert.equal(requests.length, asked, 'a bogon reached the network');
 });
 
+test('a zoned bogon is answered in the page, and what no request can carry is refused there', async () => {
+    const asked = requests.length;
+    const got = await page.evaluate(async (api) => {
+        const { InternetData, isBogon } = await import('/dist/index.js');
+        const client = new InternetData({ baseUrl: api });
+        const refused = async (fn) => {
+            try {
+                await fn();
+                return 'answered';
+            } catch (err) {
+                return `${err.kind}: ${err.message}`;
+            }
+        };
+        const lone = String.fromCharCode(0xd800);
+        return {
+            zoned: (await client.lookup('fe80::1%eth0')).ip,
+            notAString: isBogon(5),
+            ips: await refused(() => client.lookupBatch('8.8.8.8')),
+            domain: await refused(() => client.lookupDomain()),
+            address: await refused(() => client.lookup(`2606:4700:4700::1111%${lone}`)),
+            agent: await refused(() => client.lookup('146.70.116.130', { userAgent: lone })),
+            max: await refused(async () => new InternetData({ cache: { max: 2 ** 32 } })),
+        };
+    }, API);
+    assert.deepEqual(got, {
+        zoned: 'fe80::1%eth0',
+        notAString: false,
+        ips: 'bad_request: ips must be an array of address strings',
+        domain: 'bad_request: domain must be a string',
+        address: 'bad_request: ip must be well-formed Unicode, with no lone surrogate',
+        agent: 'bad_request: userAgent must be well-formed Unicode, with no lone surrogate',
+        max: 'bad_request: cache.max must be at most 16777216',
+    });
+    assert.equal(requests.length, asked, 'something reached the network');
+});
+
 test('a batch is one POST, keyed by address, its bogon answered locally', async () => {
     const asked = requests.length;
     const got = await page.evaluate(async (api) => {
@@ -183,6 +220,26 @@ test('a batch is one POST, keyed by address, its bogon answered locally', async 
     assert.deepEqual(sent.map((r) => `${r.method} ${r.path}`), ['POST /batch']);
     assert.deepEqual(JSON.parse(sent[0].body).ips, ['146.70.116.130', '8.8.8.8']);
     assert.match(sent[0].headers['content-type'], /^application\/json/);
+});
+
+// The page's own URL parser writes the canonical text, so each spelling of an address in the corpus
+// is one request, for the text the corpus carries.
+test('every spelling of an IPv6 address is one request, for its canonical text', async () => {
+    assert.ok(SPELLINGS.length > 0);
+    for (const group of SPELLINGS) {
+        const asked = requests.length;
+        const got = await page.evaluate(async ([api, ips]) => {
+            const { InternetData } = await import('/dist/index.js');
+            const client = new InternetData({ baseUrl: api });
+            const named = [];
+            for (const ip of ips) {
+                named.push((await client.lookup(ip)).ip);
+            }
+            return named;
+        }, [API, group.ips]);
+        assert.deepEqual(got, group.ips.map(() => group.carries), group.why);
+        assert.deepEqual(requests.slice(asked).map((r) => decodeURIComponent(r.path)), [`/${group.carries}`], group.why);
+    }
 });
 
 // Retry-After is not a CORS-safelisted header: a page reads it only because the
@@ -309,8 +366,9 @@ test('PKCE in a page served over plain http is refused as bad_request', async ()
 });
 
 test('every request the client made stayed inside the CORS policy, and nothing else left', () => {
-    // The eleven the tests above make, each once: nothing retried or sent twice.
-    assert.equal(requests.length, 11, requests.map((r) => `${r.method} ${r.path}`).join(', '));
+    // The eleven the tests above make, and one for each group of IPv6 spellings, each once: nothing
+    // retried or sent twice.
+    assert.equal(requests.length, 11 + SPELLINGS.length, requests.map((r) => `${r.method} ${r.path}`).join(', '));
     for (const r of requests) {
         const extra = Object.keys(r.headers)
             .filter((name) => !ADMITTED.has(name) && !name.startsWith('sec-') && !name.startsWith('proxy-'));
@@ -361,6 +419,9 @@ async function answer(route) {
     }
     if (/^\/146\.70\.116\.\d+$/.test(url.pathname)) {
         return json(200, served(url.pathname.slice(1)));
+    }
+    if (decodeURIComponent(url.pathname).includes(':')) {
+        return json(200, served(decodeURIComponent(url.pathname.slice(1))));
     }
     return json(404, { error: 'not found' });
 }
