@@ -7,11 +7,12 @@ import { toResult, type LookupResponse, type Result } from './types.js';
  * IPv6 equivalents and the 6to4 and Teredo ranges that wrap them.
  *
  * The API answers one from the address alone, so the client answers them
- * itself and they never cost a request. An IPv4-mapped address
- * (`::ffff:8.8.8.8`) is judged as the IPv4 address it carries.
+ * itself and they never cost a request. An IPv6 address with a zone
+ * (`fe80::1%eth0`) is judged without it, and an IPv4-mapped address
+ * (`::ffff:8.8.8.8`) as the IPv4 address it carries.
  */
 export function isBogon(ip: string): boolean {
-    const addr = unmapped(ip);
+    const addr = unmapped(unzoned(ip));
     if (addr.includes(':')) {
         const a = v6ToInt(addr);
         return a === null ? false : v6().some((r) => (a & r.mask) === r.net);
@@ -20,9 +21,20 @@ export function isBogon(ip: string): boolean {
     return a === null ? false : v4().some((r) => (a & r.mask) >>> 0 === r.net);
 }
 
-/** Whether a string is an IPv4 or an IPv6 address, as `isBogon` reads one. */
+/** Whether a string is an IPv4 or an IPv6 address, as `isBogon` reads one, a zone and all. */
 export function isAddress(ip: string): boolean {
-    return ip.includes(':') ? v6ToInt(ip) !== null : v4ToInt(ip) !== null;
+    const addr = unzoned(ip);
+    return addr.includes(':') ? v6ToInt(addr) !== null : v4ToInt(addr) !== null;
+}
+
+/**
+ * An IPv6 address without its zone, which names an interface of the machine that wrote it and is no
+ * part of the address, and any other string as given. For judging alone: what is sent, cached and
+ * answered keeps the zone. Done on the text, so nothing resolves the interface.
+ */
+function unzoned(ip: string): string {
+    const at = ip.indexOf('%');
+    return at !== -1 && at < ip.length - 1 && ip.slice(0, at).includes(':') ? ip.slice(0, at) : ip;
 }
 
 /**

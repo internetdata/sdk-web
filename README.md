@@ -226,7 +226,7 @@ const client = new InternetData({ apiKey: 'your-api-key', cache: { store: store 
 
 ### Private and reserved addresses
 
-Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) are answered locally, so they cost no request and no quota. Each gets the answer the API gives one, every flag false bar `is_bogon` and every other field empty:
+Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) are answered locally, so they cost no request and no quota. An IPv6 address with a zone, such as `fe80::1%eth0`, is judged without it. Each gets the answer the API gives one, every flag false bar `is_bogon` and every other field empty:
 
 ```js
 const result = await client.lookup('192.168.1.1');
