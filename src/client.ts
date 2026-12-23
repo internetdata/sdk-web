@@ -37,11 +37,16 @@ const BATCH_MAX = 1000;
 // `max` aside at construction, so one far past it exhausts memory or throws a bare RangeError.
 const MAX_CACHE_ENTRIES = 2 ** 24;
 
+// A Map counts a deleted entry until it compacts, and a full cache deletes one for each it adds, so it
+// holds only half as many for certain: past that it threw "Map maximum size exceeded" once evicting.
+const MAX_CACHE_HELD = 2 ** 23;
+
 export interface CacheOptions {
     /**
      * Maximum number of addresses held in memory, a whole number from 1 to 16777216 (2^24, the most
-     * entries a Map holds in V8). Default 10000. Room for all of them is set aside when the client
-     * is built.
+     * entries a Map holds in V8). Default 10000. A full cache drops one entry to add another, which a
+     * Map does reliably only to half that, so no more than 8388608 (2^23) are ever held. Room for them
+     * is set aside when the client is built.
      */
     max?: number;
     /**
@@ -162,7 +167,7 @@ export class InternetData {
         const cache = options.cache === false ? null : (options.cache ?? {});
         const ttlMs = checkCacheOption('ttlMs', cache?.ttlMs) ?? 60 * 60 * 1000;
         this.cache = cache === null ? null : new LRUCache<string, Result, () => Promise<Result>>({
-            max: checkCacheOption('max', cache.max) ?? 10_000,
+            max: Math.min(checkCacheOption('max', cache.max) ?? 10_000, MAX_CACHE_HELD),
             ttl: ttlMs,
             // Concurrent misses for one address share one request: every
             // `fetch()` while it is in flight gets the same promise, and a
