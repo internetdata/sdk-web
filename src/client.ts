@@ -10,7 +10,7 @@ import type {
     AsnLookupResponse, BatchLookupRequest, BatchLookupResponse, Entitlement,
 } from './generated/types.gen.js';
 
-import { bogonResult, isAddress, isBogon, unmapped } from './bogon.js';
+import { bogonResult, canonical, isAddress, isBogon, unmapped, wireAddress } from './bogon.js';
 import { cappedError, errorFromEntry, InternetDataError } from './errors.js';
 import { OauthApi } from './oauth.js';
 import { isAsnLookup, isBatch, isBatchError, isDomainLookup, isEntitlement, isLookup } from './shapes.js';
@@ -102,6 +102,7 @@ export interface BatchOptions extends CallOptions {
     /**
      * Each address's `User-Agent`, keyed by the address as you pass it in `ips`, sent as
      * `lookup`'s `userAgent` is. An address left out, or given the empty string, sends none.
+     * Spellings of one address are sent as one, with one user agent: the last given.
      */
     userAgents?: Readonly<Record<string, string>> | ReadonlyMap<string, string>;
 }
@@ -201,9 +202,11 @@ export class InternetData {
      * batch's included, await that request rather than sending their own, and take
      * its answer, sent under the options of the call that led it. An IPv4-mapped
      * address (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and
-     * cached as that, so the answer names `8.8.8.8`. Anything that is not an IP
-     * address is refused as `bad_request` before it is sent: an AS is `lookupAsn`'s,
-     * and a domain `lookupDomain`'s.
+     * cached as that, so the answer names `8.8.8.8`. Any other IPv6 address is
+     * judged, sent and cached in its canonical text (RFC 5952), so every spelling of
+     * one address is one cache entry, one stored entry and one request. Anything
+     * that is not an IP address is refused as `bad_request` before it is sent: an AS
+     * is `lookupAsn`'s, and a domain `lookupDomain`'s.
      *
      * With `userAgent`, the answer is cached, stored and shared on the address and
      * that agent together: apart from the address's plain answer and from another
@@ -228,10 +231,11 @@ export class InternetData {
             throw new InternetDataError('bad_request', `'${String(ip)}' is not an IP address: `
                 + 'look up an AS with lookupAsn, and a domain with lookupDomain');
         }
-        const addr = unmapped(ip);
-        if (isBogon(addr)) {
-            return bogonResult(addr);
+        const carried = unmapped(ip);
+        if (isBogon(carried)) {
+            return bogonResult(carried);
         }
+        const addr = canonical(carried);
         if (this.cache === null) {
             return capped(await this.serve(addr, agent, options));
         }
@@ -371,14 +375,17 @@ export class InternetData {
      * and the batch still returns. A per-call
      * `concurrency` below 1 is refused as `bad_request` before anything is sent.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
-     * answer keyed as you passed it. The batch endpoint needs a paid plan:
+     * answer keyed as you passed it. So is an IPv6 address, looked up in its
+     * canonical text (RFC 5952): several spellings of one address send it once,
+     * and each is a key of the answer. The batch endpoint needs a paid plan:
      * a free-plan key's request of two or more addresses is a
      * `bad_request` (HTTP 402). A request of one address is answered as its
      * lookup would be.
      *
      * `userAgents` sends each address's agent, as `user_agents` keyed by the address
-     * as the request sends it (an IPv4-mapped one as the IPv4 address it carries),
-     * and only in a request where one of its addresses has one. Each address's
+     * as the request sends it (an IPv4-mapped one as the IPv4 address it carries,
+     * an IPv6 one in its canonical text), and only in a request where one of its
+     * addresses has one. Each address's
      * answer is cached, stored and shared on the address and its agent together,
      * as `lookup`'s is.
      */
@@ -390,7 +397,8 @@ export class InternetData {
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
         const asked = [...new Set(ips)];
-        const unique = [...new Set(asked.map(unmapped))];
+        const sent = asked.map(wireAddress);
+        const unique = [...new Set(sent)];
         const out = new Map<string, Result | InternetDataError>();
         const pending: string[] = [];
         // Every address that is neither a bogon nor cached goes through
@@ -460,7 +468,7 @@ export class InternetData {
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
         // what they passed in.
-        return new Map(asked.map((ip) => [ip, entryOf(out.get(unmapped(ip))!)]));
+        return new Map(asked.map((ip, i) => [ip, entryOf(out.get(sent[i]!)!)]));
     }
 
     // The addresses this batch leads that the store does not hold, in the order
@@ -639,7 +647,7 @@ function checkUserAgents(userAgents: unknown): Map<string, string> {
     for (const [ip, agent] of entries) {
         const checked = checkUserAgent(agent);
         if (checked !== undefined) {
-            agents.set(unmapped(String(ip)), checked);
+            agents.set(wireAddress(String(ip)), checked);
         }
     }
     return agents;
