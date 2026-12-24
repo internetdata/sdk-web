@@ -157,3 +157,16 @@ test('text that is no address is refused, and is no bogon', async () => {
         assert.equal(isBogon(ip), true, ip);
     }
 });
+
+// The pattern that reads a dotted tail cost time quadratic in the text's length: through 2.5.1 a lookup
+// of 30,000 digits after a colon held the page for seconds.
+test('an address of thousands of characters is judged at once', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch, cache: false });
+    const long = `:${'1'.repeat(30_000)}`;
+    const started = Date.now();
+    assert.equal(isBogon(long), false);
+    await assert.rejects(() => client.lookup(long), (err) => err.kind === 'bad_request');
+    await client.lookupBatch([long, `fe80::1%${'1'.repeat(30_000)}`]);
+    assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
