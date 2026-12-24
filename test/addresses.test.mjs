@@ -170,3 +170,13 @@ test('an address of thousands of characters is judged at once', async () => {
     await client.lookupBatch([long, `fe80::1%${'1'.repeat(30_000)}`]);
     assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
 });
+
+// The message named the value with String(), which throws a bare TypeError for an object with no prototype.
+test('a lookup of an object with no prototype is a bad_request', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch });
+    await assert.rejects(() => client.lookup(Object.create(null)), (err) => (
+        err instanceof InternetDataError && err.kind === 'bad_request' && err.message.startsWith("'object' is not an IP")
+    ));
+    assert.deepEqual(o.seen, []);
+});

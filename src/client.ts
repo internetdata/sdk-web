@@ -247,7 +247,9 @@ export class InternetData {
         // The API answers an AS or a domain at this path too, in a shape this
         // call cannot read, so one sent here would fail as three retried server errors.
         if (typeof ip !== 'string' || !isAddress(unmapped(ip))) {
-            throw new InternetDataError('bad_request', `'${String(ip)}' is not an IP address: `
+            // Not `String` of an object, which throws for one with no prototype.
+            const shown = typeof ip === 'object' && ip !== null ? 'object' : String(ip);
+            throw new InternetDataError('bad_request', `'${shown}' is not an IP address: `
                 + 'look up an AS with lookupAsn, and a domain with lookupDomain');
         }
         const carried = unmapped(ip);
