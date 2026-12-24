@@ -12,7 +12,7 @@ import * as internetdata from 'internetdata-web';
 
 import { STAGING, STAGING_API, clientFor } from '../lib/staging.mjs';
 
-// The only client ID the server accepts, already public in the CLI's source.
+// A client the server registers, already public in the CLI's source.
 const CLIENT_ID = 'internetdata-cli';
 
 function keyless() {
