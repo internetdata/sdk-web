@@ -138,3 +138,22 @@ test('an address, a domain or an AS holding a lone surrogate is refused before a
     await client.lookupBatch([`1.1.1.1${String.fromCodePoint(0x1f600)}`]);
     assert.equal(o.seen.length, 1);
 });
+
+// Text a lenient parser takes for an address. Through 2.5.1 each was answered as a private address,
+// or sent.
+test('text that is no address is refused, and is no bogon', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch });
+    const texts = [
+        '0x0a.0.0.1', '1e1.0.0.1', ' 10.0.0.1', '10.0.0.1\n', '10.0.0.01', '010.0.0.1', '::1:', ':1::2', '1:::2',
+        '1:2:3:4::5:6:7:8', '::ffff:0x0a.0.0.1', '10.1', '9009',
+    ];
+    for (const ip of texts) {
+        assert.equal(isBogon(ip), false, JSON.stringify(ip));
+        await assert.rejects(() => client.lookup(ip), (err) => err.kind === 'bad_request', JSON.stringify(ip));
+    }
+    assert.deepEqual(o.seen, []);
+    for (const ip of ['::', '::1', 'fe80::', '::ffff:10.0.0.1', '0:0:0:0:0:0:0:1', '10.0.0.1']) {
+        assert.equal(isBogon(ip), true, ip);
+    }
+});
