@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.5.2 - 2026-12-24
+
+### Fixes
+
+- A batch refuses an address holding a lone surrogate alone ([`b86023a`](https://github.com/internetdata/sdk-web/commit/b86023adbcec91870fe26d6f2a45c6f625861219))
+- Refuse a lookup of an object with no prototype as bad_request ([`3c268b5`](https://github.com/internetdata/sdk-web/commit/3c268b5026f33c2ea754248a3db7a6689bf3d9fa))
+- Judge an address of thousands of characters at once ([`21bcf88`](https://github.com/internetdata/sdk-web/commit/21bcf88480d902e6aa9ee11dcc7e71fedfb46f60))
+- Send requests under Deno, where every call failed with nothing sent ([`952791b`](https://github.com/internetdata/sdk-web/commit/952791bf54be75ad78a345c3a459d42d2ee51029))
+- Read only a well-formed address, not hex, an exponent or a stray colon ([`fb68cf3`](https://github.com/internetdata/sdk-web/commit/fb68cf3d59aaf3c2ae845fb3d030c9ba44f11d35))
+
 ## 2.5.1 - 2026-12-23
 
 ### Fixes
