@@ -16,7 +16,8 @@ import { OauthApi } from './oauth.js';
 import { isAsnLookup, isBatch, isBatchError, isDomainLookup, isEntitlement, isLookup } from './shapes.js';
 import { isCacheStore, lifeMs, storeScope, StoreTier, type CacheStore } from './store.js';
 import {
-    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, strictEncode, withRetry,
+    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, strictEncode, withoutClientOption,
+    withRetry,
 } from './transport.js';
 import {
     toAsnResult, toDomainResult, toResult, type AsnResult, type DomainLookupResponse, type DomainResult,
@@ -156,11 +157,11 @@ export class InternetData {
         // the page's fetch after this client is built still sees its requests.
         const fetchImpl: typeof globalThis.fetch = options.fetch
             ?? ((input, init) => globalThis.fetch(input, init));
-        this.client = createClient(createConfig({
+        this.client = withoutClientOption(createClient(createConfig({
             baseUrl: baseUrl,
             ...(apiKey === undefined ? {} : { auth: bearerOnly(apiKey) }),
             fetch: fetchImpl,
-        }));
+        })));
         this.retries = checkRetries(options.retries) ?? 2;
         this.timeoutMs = checkTimeout(options.timeoutMs) ?? DEFAULT_TIMEOUT_MS;
         this.limit = pLimit(checkConcurrency(options.concurrency) ?? 8);
@@ -189,7 +190,9 @@ export class InternetData {
         this.store = store === undefined ? null : new StoreTier(store, storeScope(baseUrl, apiKey), ttlMs);
         // The authorization server is the apex, not the API host, and its
         // requests carry no credential at all.
-        const authServer = createClient(createConfig({ baseUrl: apexOf(baseUrl), fetch: fetchImpl }));
+        const authServer = withoutClientOption(createClient(createConfig({
+            baseUrl: apexOf(baseUrl), fetch: fetchImpl,
+        })));
         this.oauth = new OauthApi(authServer, this.retries, this.timeoutMs);
     }
 
