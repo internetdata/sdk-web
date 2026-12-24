@@ -125,8 +125,6 @@ test('an address, a domain or an AS holding a lone surrogate is refused before a
         ['ip', () => client.lookup(`8.8.8.8${lone}`)],
         ['ip', () => client.lookup(`2606:4700:4700::1111%${lone}`)],
         ['ip', () => client.lookup(`fe80::1%${lone}`)],
-        ['ips', () => client.lookupBatch([`8.8.8.8${lone}`])],
-        ['ips', () => client.lookupBatch(['1.1.1.1', `2606:4700:4700::1111%${lone}`])],
         ['domain', () => client.lookupDomain(`example.com${lone}`)],
         ['asn', () => client.lookupAsn(`9009${lone}`)],
     ]) {
@@ -169,6 +167,27 @@ test('an address of thousands of characters is judged at once', async () => {
     await assert.rejects(() => client.lookup(long), (err) => err.kind === 'bad_request');
     await client.lookupBatch([long, `fe80::1%${'1'.repeat(30_000)}`]);
     assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
+// Through 2.5.1 one address holding a lone surrogate refused the whole batch.
+test('a lone surrogate in a batch is that entry\'s bad_request, and the rest are looked up', async () => {
+    const lone = String.fromCharCode(0xd800);
+    const bad = [`8.8.8.8${lone}`, `2606:4700:4700::1111%${lone}`, `fe80::1%${lone}`];
+    for (const cache of [undefined, false]) {
+        const o = origin();
+        const client = new InternetData({ fetch: o.fetch, cache: cache });
+        const out = await client.lookupBatch(['1.1.1.1', ...bad, '10.0.0.1'], { userAgents: { [bad[0]]: 'a' } });
+        assert.deepEqual([...out.keys()], ['1.1.1.1', ...bad, '10.0.0.1']);
+        for (const ip of bad) {
+            const entry = out.get(ip);
+            assert.ok(entry instanceof InternetDataError, ip);
+            assert.equal(entry.kind, 'bad_request');
+            assert.equal(entry.message, 'ip must be well-formed Unicode, with no lone surrogate');
+        }
+        assert.equal(out.get('1.1.1.1').ip, '1.1.1.1');
+        assert.equal(out.get('10.0.0.1').isBogon, true);
+        assert.deepEqual(o.seen, [['1.1.1.1']]);
+    }
 });
 
 // The message named the value with String(), which throws a bare TypeError for an object with no prototype.

@@ -400,8 +400,9 @@ export class InternetData {
      * and the batch still returns. A per-call
      * `concurrency` below 1 is refused as `bad_request` before anything is sent,
      * and so is an `ips` that is a string or not iterable, or holds anything but
-     * strings, or a string with a lone surrogate. Those are the caller's to fix, so
-     * the whole call is refused rather than that one entry.
+     * strings. Those are the caller's to fix, so the whole call is refused rather
+     * than one entry. An address holding a lone surrogate, which no request can
+     * carry, is that entry's `bad_request` and is never sent.
      * An IPv4-mapped address is looked up as the IPv4 address it carries, and its
      * answer keyed as you passed it. So is an IPv6 address, looked up in its
      * canonical text (RFC 5952): several spellings of one address send it once,
@@ -436,6 +437,11 @@ export class InternetData {
         const shared: [string, Promise<Result | undefined>][] = [];
         const led = new Map<string, Deferred<Result>>();
         for (const ip of unique) {
+            // Its own error, never sent: one bad entry cannot lose the rest.
+            if (isIllFormed(ip)) {
+                out.set(ip, illFormed('ip'));
+                continue;
+            }
             if (isBogon(ip)) {
                 out.set(ip, bogonResult(ip));
                 continue;
@@ -643,9 +649,6 @@ function checkAddresses(ips: unknown): string[] {
     if (listed === null || !listed.every((ip): ip is string => typeof ip === 'string')) {
         throw new InternetDataError('bad_request', 'ips must be an array of address strings');
     }
-    for (const ip of listed) {
-        checkWellFormed('ips', ip);
-    }
     return listed;
 }
 
@@ -698,10 +701,18 @@ function checkUserAgent(userAgent: unknown): string | undefined {
 
 // A lone surrogate has no UTF-8 form, so no request carries it as written. `isWellFormed` is newer
 // than the browsers this library supports.
+function isIllFormed(value: unknown): boolean {
+    return typeof value === 'string' && /\p{Surrogate}/u.test(value);
+}
+
 function checkWellFormed(name: string, value: unknown): void {
-    if (typeof value === 'string' && /\p{Surrogate}/u.test(value)) {
-        throw new InternetDataError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
+    if (isIllFormed(value)) {
+        throw illFormed(name);
     }
+}
+
+function illFormed(name: string): InternetDataError {
+    return new InternetDataError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
 }
 
 /** A batch's user agents, keyed by each address as the batch sends it, every empty one dropped. */
