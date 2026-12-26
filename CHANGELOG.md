@@ -2,6 +2,19 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.6.0 - 2026-12-26
+
+### Features
+
+- Read a place's region, and what its latitude and longitude point at ([`a7c8a47`](https://github.com/internetdata/sdk-web/commit/a7c8a476e0b5a139a08597c52b382ca6abc8b13f))
+
+### Fixes
+
+- Refuse text that is no IP address without repeating it ([`6d37aca`](https://github.com/internetdata/sdk-web/commit/6d37aca8bd81436c14a1a4044af3e2ed9536f76b))
+- Refuse an answer that holds a null where the API sends none ([`092e5f2`](https://github.com/internetdata/sdk-web/commit/092e5f2f1f5aef8009663350e6166d5b516bfaad))
+- Refuse a userAgents key that cannot be read, not a TypeError ([`095e990`](https://github.com/internetdata/sdk-web/commit/095e990a176768c1f072134760f235fde4d3be9a))
+- Refuse a base URL holding a user or password, which no request can carry ([`fb9f628`](https://github.com/internetdata/sdk-web/commit/fb9f6284066286d4d67450fa5190218515cecc40))
+
 ## 2.5.2 - 2026-12-24
 
 ### Fixes
