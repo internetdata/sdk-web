@@ -58,21 +58,17 @@ export const ENTITLEMENT_APIKEY_MEMBERS = ['id', 'allowed_cidrs'] as const;
 export const ENTITLEMENT_PLAN_MEMBERS = ['key', 'name', 'tier'] as const;
 export const ENTITLEMENT_USAGE_MEMBERS = ['requests', 'quota', 'window_start', 'window_end'] as const;
 
-// Members the spec no longer requires, which an answer may omit and may never send as null: the eight
-// flags, and `company` and `abuse`, whose own required members a present one still carries.
-export const PAID_FLAGS = [
-    'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
-] as const;
-export const PAID_OBJECTS = ['company', 'abuse'] as const;
-export const LOOKUP_NOT_NULL = [...PAID_FLAGS, ...PAID_OBJECTS] as const;
-export const ASN_NOT_NULL = ['type'] as const;
+// The only members the spec lets be null: a place that moves has no point, and a key may have no expiry
+// and a plan no hard limit. The tests hold these to the generated types.
+export const PLACE_DETAIL_NULLABLE = ['latitude', 'longitude'] as const;
+export const ENTITLEMENT_APIKEY_NULLABLE = ['expires'] as const;
+export const ENTITLEMENT_USAGE_NULLABLE = ['hard_limit'] as const;
 
-
-// Every member's type, nullable and optional ones included: one the spec requires
-// and never sends as null may not be null, and any other is null, absent or of its
-// type. A `date` or `date-time` is RFC 3339's, on a day that exists, the lookups'
-// first and last seen days included from 1.6.0. The tests hold each table to its
-// generated type, and the date kinds to the spec's `format`.
+// Every member's type, optional ones included: a member is left out or of its type,
+// at any depth, and null only where the spec says so above. A `date` or `date-time`
+// is RFC 3339's, on a day that exists, the lookups' first and last seen days
+// included from 1.6.0. The tests hold each table to its generated type, and the
+// date kinds to the spec's `format`.
 type Kind = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | 'date' | 'date-time';
 
 const FLAG: Kind = 'boolean';
@@ -108,8 +104,6 @@ export const BOT_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', agents: 'array', categories: 'array', verified: 'boolean',
     identity: 'string', verified_by: 'string', confidence: 'string', first_seen: 'date', last_seen: 'date',
 };
-// `latitude` and `longitude` are a number or null: `typed` lets a null through on a member it does not require,
-// so a place with no known point reads as served, a number as a double, and a string is refused.
 export const PLACE_DETAIL_TYPES: Record<string, Kind> = {
     category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number',
     coord_precision: 'string', city: 'string', region: 'string', country: 'string', iata: 'string',
@@ -286,9 +280,8 @@ function isDay(year: string, month: string, day: string): boolean {
         && date.getUTCDate() === Number(day);
 }
 
-// A member in `notNull` may be absent but never null, as one the spec once required.
 function typed(
-    value: unknown, required: readonly string[], types: Record<string, Kind>, notNull: readonly string[] = [],
+    value: unknown, required: readonly string[], types: Record<string, Kind>, nullable: readonly string[] = [],
 ): value is Record<string, unknown> {
     return hasMembers(value, required) && Object.entries(types).every(([member, kind]) => {
         const v = value[member];
@@ -296,7 +289,7 @@ function typed(
             return !required.includes(member);
         }
         if (v === null) {
-            return !required.includes(member) && !notNull.includes(member);
+            return nullable.includes(member);
         }
         return isKind(v, kind);
     });
@@ -314,40 +307,42 @@ function values(value: unknown, valid: (entry: unknown) => boolean): boolean {
     return isObject(value) && Object.values(value).every(valid);
 }
 
-/** An optional member: absent or null, or valid. */
+/** An optional member: absent, or valid. */
 function optional(value: unknown, valid: (value: unknown) => boolean): boolean {
-    return value === undefined || value === null || valid(value);
+    return value === undefined || valid(value);
 }
 
 function lists(value: unknown, member: string, valid: (entry: unknown) => boolean): boolean {
     return optional((value as Record<string, unknown>)[member], (list) => every(list, valid));
 }
 
-const DETAILS: [string, Record<string, Kind>][] = [
+const DETAILS: [string, Record<string, Kind>, (readonly string[])?][] = [
     ['vpn', CLASS_DETAIL_TYPES], ['tor', CLASS_DETAIL_TYPES], ['relay', CLASS_DETAIL_TYPES],
     ['resproxy', PROXY_DETAIL_TYPES], ['dcproxy', PROXY_DETAIL_TYPES], ['mobproxy', PROXY_DETAIL_TYPES],
     ['ispproxy', ISPPROXY_DETAIL_TYPES],
     ['pubproxy', PUBPROXY_DETAIL_TYPES], ['hosting', CLASS_DETAIL_TYPES], ['cdn', CLASS_DETAIL_TYPES],
-    ['bot', BOT_DETAIL_TYPES], ['place', PLACE_DETAIL_TYPES], ['carrier', CARRIER_DETAIL_TYPES],
+    ['bot', BOT_DETAIL_TYPES], ['place', PLACE_DETAIL_TYPES, PLACE_DETAIL_NULLABLE], ['carrier', CARRIER_DETAIL_TYPES],
     ['satellite', SATELLITE_DETAIL_TYPES], ['ssh', SSH_DETAIL_TYPES], ['smtp', SMTP_DETAIL_TYPES],
     ['dns_resolver', DNS_RESOLVER_DETAIL_TYPES], ['bittorrent', BITTORRENT_DETAIL_TYPES],
 ];
 
 // Required where the lookup itself requires them, and optional otherwise.
-const SHARED: [string, readonly string[], Record<string, Kind>, readonly string[]][] = [
-    ['location', LOCATION_MEMBERS, LOCATION_TYPES, []],
-    ['asn', ASN_MEMBERS, ASN_TYPES, ASN_NOT_NULL],
-    ['company', COMPANY_MEMBERS, COMPANY_TYPES, []],
-    ['abuse', ABUSE_CONTACT_MEMBERS, ABUSE_CONTACT_TYPES, []],
-    ['whois', WHOIS_MEMBERS, WHOIS_TYPES, []],
-    ['rwhois', RWHOIS_MEMBERS, RWHOIS_TYPES, []],
-    ['reverse_ip', REVERSE_IP_MEMBERS, REVERSE_IP_TYPES, []],
-    ['hosted_domains', HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES, []],
+const SHARED: [string, readonly string[], Record<string, Kind>][] = [
+    ['location', LOCATION_MEMBERS, LOCATION_TYPES],
+    ['asn', ASN_MEMBERS, ASN_TYPES],
+    ['company', COMPANY_MEMBERS, COMPANY_TYPES],
+    ['abuse', ABUSE_CONTACT_MEMBERS, ABUSE_CONTACT_TYPES],
+    ['whois', WHOIS_MEMBERS, WHOIS_TYPES],
+    ['rwhois', RWHOIS_MEMBERS, RWHOIS_TYPES],
+    ['reverse_ip', REVERSE_IP_MEMBERS, REVERSE_IP_TYPES],
+    ['hosted_domains', HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES],
 ];
 
 export function isLookup(data: unknown): boolean {
-    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES, LOOKUP_NOT_NULL)
-        && DETAILS.every(([member, types]) => optional(data[member], (detail) => typed(detail, [], types)))
+    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES)
+        && DETAILS.every(([member, types, nullable]) => optional(
+            data[member], (detail) => typed(detail, [], types, nullable),
+        ))
         && optional(data['pubproxy'], (pubproxy) => lists(pubproxy, 'protocols', isString))
         && optional(data['bittorrent'], (bittorrent) => lists(bittorrent, 'clients', isString))
         && optional(data['bot'], (bot) => lists(bot, 'agents', isString) && lists(bot, 'categories', isString))
@@ -357,8 +352,8 @@ export function isLookup(data: unknown): boolean {
         && optional(data['web'], (web) => every(web, (row) => typed(row, WEB_DETAIL_MEMBERS, WEB_DETAIL_TYPES)))
         && optional(data['reverse_ip'], (reverse) => lists(reverse, 'domains', isString))
         && optional(data['hosted_domains'], (hosted) => lists(hosted, 'domains', isString))
-        && SHARED.every(([member, required, types, notNull]) => optional(
-            data[member], (object) => typed(object, required, types, notNull),
+        && SHARED.every(([member, required, types]) => optional(
+            data[member], (object) => typed(object, required, types),
         ));
 }
 
@@ -392,7 +387,7 @@ export function isDomainLookup(data: unknown): boolean {
         && optional(data['disposable'], (d) => typed(d, [], DISPOSABLE_DETAIL_TYPES)
             && lists(d, 'providers', isString))
         && optional(data['hosting'], (hosting) => every(hosting, (h) => typed(h, DOMAIN_HOST_MEMBERS, DOMAIN_HOST_TYPES)
-            && typed(h['asn'], ASN_MEMBERS, ASN_TYPES, ASN_NOT_NULL)))
+            && typed(h['asn'], ASN_MEMBERS, ASN_TYPES)))
         && optional(data['reverse_ip'], (r) => typed(r, DOMAIN_REVERSE_IP_MEMBERS, DOMAIN_REVERSE_IP_TYPES)
             && every(r['domains'], isString))
         && optional(data['cohosted_domains'], (c) => typed(c, COHOSTED_DOMAINS_MEMBERS, COHOSTED_DOMAINS_TYPES)
@@ -422,8 +417,8 @@ export function isBatchError(entry: unknown): boolean {
 
 export function isEntitlement(data: unknown): boolean {
     return typed(data, ENTITLEMENT_MEMBERS, ENTITLEMENT_TYPES)
-        && typed(data['apikey'], ENTITLEMENT_APIKEY_MEMBERS, ENTITLEMENT_APIKEY_TYPES)
+        && typed(data['apikey'], ENTITLEMENT_APIKEY_MEMBERS, ENTITLEMENT_APIKEY_TYPES, ENTITLEMENT_APIKEY_NULLABLE)
         && every((data['apikey'] as Record<string, unknown>)['allowed_cidrs'], isString)
         && typed(data['plan'], ENTITLEMENT_PLAN_MEMBERS, ENTITLEMENT_PLAN_TYPES)
-        && typed(data['usage'], ENTITLEMENT_USAGE_MEMBERS, ENTITLEMENT_USAGE_TYPES);
+        && typed(data['usage'], ENTITLEMENT_USAGE_MEMBERS, ENTITLEMENT_USAGE_TYPES, ENTITLEMENT_USAGE_NULLABLE);
 }

@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -288,6 +289,49 @@ test('every address in the corpus is looked up, none refused', async () => {
         }
     }
     assert.ok(read > 2000, `only ${read} addresses`);
+});
+
+// A real response from a local origin, so the headers and the body are read as a browser reads them.
+// `serve` answers case `i`, asked for under `/<i>/`, and `requests[i]` counts what it was sent.
+async function localOrigin(serve, run) {
+    const requests = [];
+    const server = createServer((req, res) => {
+        const i = Number(req.url.split('/')[1]);
+        requests[i] = (requests[i] ?? 0) + 1;
+        serve(i, res);
+    });
+    await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+    try {
+        await run((i) => `http://127.0.0.1:${server.address().port}/${i}`, requests);
+    } finally {
+        server.closeAllConnections();
+        server.close();
+    }
+}
+
+// The cases run at once, one retry each, so the table takes about the backoff before one retry.
+test('a 200 that is not the documented answer is a server error, retried', async () => {
+    const { status, expect, controls, cases } = data.unreadable;
+    const all = [...controls, ...cases];
+    const serve = (i, res) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(all[i].text);
+    };
+    await localOrigin(serve, (baseUrl, requests) => Promise.all(all.map(async ({ name }, i) => {
+        const named = `unreadable/${name}`;
+        const c = new InternetData({ baseUrl: baseUrl(i), retries: 1 });
+        if (i < controls.length) {
+            await assert.doesNotReject(() => c.lookup('146.70.116.130'), `${named}: a control must answer`);
+            return;
+        }
+        await assert.rejects(() => c.lookup('146.70.116.130'), (err) => {
+            assert.equal(err.kind, expect.kind, `${named}: ${err.kind}, want ${expect.kind}`);
+            assert.equal(err.retryable, expect.retryable, `${named}: retryable`);
+            assert.equal(err.status, status, `${named}: status`);
+            return true;
+        }, `${named}: answered, want ${expect.kind}`);
+        assert.equal(requests[i], 2, `${named}: requests`);
+    })));
 });
 
 // Absent is "not in this answer", never false or zero, at the top level and inside a shared object

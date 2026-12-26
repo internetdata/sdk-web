@@ -419,6 +419,21 @@ test('a member of the wrong type is a retried server_error carrying its status',
             ...DOMAIN_PAID, backlinks: { ...DOMAIN_PAID.backlinks, domains: [null] },
         }],
         'backlinks as "3"': [domain, { ...DOMAIN_PAID, backlinks: '3' }],
+        // Null on a member the spec may leave out, at each depth and in each answer.
+        'is_vpn as null': [look, { ...lookup, is_vpn: null }],
+        'a cdn detail of null': [look, { ...lookup, cdn: null }],
+        'a cdn provider of null': [look, { ...lookup, cdn: { ...lookup.cdn, provider: null } }],
+        'bot agents of null': [look, { ...lookup, bot: { ...lookup.bot, agents: null } }],
+        'a place category of null': [look, { ...lookup, place: { ...ISP.place, category: null } }],
+        'a location city of null': [look, { ...lookup, location: { ...lookup.location, city: null } }],
+        'an asn type of null': [look, { ...lookup, asn: { ...lookup.asn, type: null } }],
+        'a whois of null': [look, { ...lookup, whois: null }],
+        'an AS type of null': [asn, { ...ASN_PAID, type: null }],
+        'an AS whois value of null': [asn, { ...ASN_PAID, whois: { ...ASN_PAID.whois, name: null } }],
+        'a domain dns of null': [domain, { ...DOMAIN_PAID, dns: null }],
+        'a domain disposable confidence of null': [domain, {
+            ...DOMAIN_PAID, disposable: { ...DOMAIN_PAID.disposable, confidence: null },
+        }],
         'requests of "5"': [ent, { ...ENTITLEMENT, usage: { ...ENTITLEMENT.usage, requests: '5' } }],
         'a hard_limit of "5"': [ent, { ...ENTITLEMENT, usage: { ...ENTITLEMENT.usage, hard_limit: '5' } }],
         'a tier of 1': [ent, { ...ENTITLEMENT, plan: { key: 'max', name: 'Max', tier: 1 } }],
@@ -637,6 +652,21 @@ test('each checked member list is every required member of its generated type', 
         'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail',
         'BotDetail', 'PlaceDetail']) {
         assert.deepEqual(required(name), [], name);
+    }
+});
+
+// The client refuses a null everywhere but on the members listed here, so each list is what its
+// generated type may hold as null.
+test('the nullable members are those the generated types hold as null', async () => {
+    const shapes = await import('../dist/shapes.js');
+    const lists = {
+        PlaceDetail: shapes.PLACE_DETAIL_NULLABLE, EntitlementApikey: shapes.ENTITLEMENT_APIKEY_NULLABLE,
+        EntitlementUsage: shapes.ENTITLEMENT_USAGE_NULLABLE,
+    };
+    for (const name of Object.keys(typeTables(shapes))) {
+        const nullable = [...generatedBlock(name).matchAll(/^ {4}([a-z][a-z0-9_]*)\??: .*\bnull\b.*;$/gm)]
+            .map((m) => m[1]).sort();
+        assert.deepEqual(nullable, [...lists[name] ?? []].sort(), name);
     }
 });
 
