@@ -120,9 +120,9 @@ export interface Result {
     /** Whose bot uses the address, what it does and whether its operator vouches for it. `{}` when `isBot` is false. */
     bot?: BotDetail;
     /**
-     * What the range serves: its category, name, brand, city, country, an airport's IATA code and how sure the
-     * match is, with the place's own `latitude` and `longitude` where the plan includes them, `null` where the
-     * place has no known point. `{}` when `isPlace` is false.
+     * What the range serves: its category, name, brand, city, region, country, an airport's IATA code and how
+     * sure the match is, with `latitude`, `longitude` and `coord_precision`, which says what that point is, where
+     * the plan includes them. Both coordinates are `null` for a place that moves. `{}` when `isPlace` is false.
      */
     place?: PlaceDetail;
     carrier?: CarrierDetail;

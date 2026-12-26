@@ -111,8 +111,9 @@ export const BOT_DETAIL_TYPES: Record<string, Kind> = {
 // `latitude` and `longitude` are a number or null: `typed` lets a null through on a member it does not require,
 // so a place with no known point reads as served, a number as a double, and a string is refused.
 export const PLACE_DETAIL_TYPES: Record<string, Kind> = {
-    category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number', city: 'string',
-    country: 'string', iata: 'string', confidence: 'string',
+    category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number',
+    coord_precision: 'string', city: 'string', region: 'string', country: 'string', iata: 'string',
+    confidence: 'string',
 };
 export const USER_AGENT_VERDICT_TYPES: Record<string, Kind> = {
     agent: 'string', kind: 'string', verdict: 'string',

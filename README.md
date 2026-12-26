@@ -48,7 +48,7 @@ console.log(result.asn.name);           // the network announcing it
 
 ### On a paid plan
 
-Where the key stays private (see above), a paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the five proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. `is_place` (on a paid plan) says the address's range serves a place, such as an airport, a hotel or a campus, and `place` (on a paid plan that includes it) says which: its category, name, brand, city, country, an airport's IATA code and how sure the match is, with the place's own `latitude` and `longitude` where the plan includes them, `null` where the place has no known point. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
+Where the key stays private (see above), a paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, `is_bot`, `is_carrier`, `is_satellite`, the five proxy flags and the five service flags as well, city-level location, the whois records, `user_agent` (whether a user agent you send is borne out by the address: see below) and the detail behind each flag, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. `is_place` (on a paid plan) says the address's range serves a place, such as an airport, a hotel or a campus, and `place` (on a paid plan that includes it) says which: its category, name, brand, city, region, country, an airport's IATA code and how sure the match is. Where the plan includes them it also carries `latitude` and `longitude`, and `coord_precision`, which says what that point is: the place itself, its street address, or the center of its postal code or city. A place that moves, such as a train, has `null` for both coordinates. A lookup throws `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap (see below).
 
 ```js
 const result = await client.lookup('146.70.116.130');
@@ -56,7 +56,7 @@ console.log(result.isVpn);           // on a paid plan
 console.log(result.vpn?.provider);   // on a paid plan
 console.log(result.location.city);   // on a paid plan
 console.log(result.bot?.agents);     // ['Googlebot'] for a crawler's address, on a paid plan
-console.log(result.place?.name);    // 'Heathrow Airport' for an airport's range, on a paid plan that includes it
+console.log(result.place?.name);    // 'London Heathrow Airport' for an airport's range, on a paid plan that includes it
 ```
 
 An extension can sign its user in rather than ask them to paste a key: see Sign in with OAuth below.
