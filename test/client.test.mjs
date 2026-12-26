@@ -696,7 +696,8 @@ test('a base URL holding a user or password is refused when the client is built,
         'https://alice:s3cret@api.internetdata.io', 'https://alice@api.internetdata.io',
         'https://:s3cret@api.internetdata.io/', 'http://alice:s3cret@127.0.0.1:99999', '//alice:s3cret@127.0.0.1',
         'http:\\\\alice:s3cret@127.0.0.1', ' \thttps://alice:s3cret@api.internetdata.io',
-        'http:alice:s3cret@127.0.0.1', 'alice:s3cret@127.0.0.1:8080',
+        'http:alice:s3cret@127.0.0.1', 'alice:s3cret@127.0.0.1:8080', 'my_user:s3cret@127.0.0.1',
+        '1alice:s3cret@127.0.0.1', ':s3cret@127.0.0.1', 'alice@127.0.0.1',
     ];
     for (const baseUrl of refused) {
         assert.throws(() => new InternetData({ baseUrl: baseUrl }), (err) => {
@@ -709,7 +710,7 @@ test('a base URL holding a user or password is refused when the client is built,
     // An `@` anywhere but before the host is no login.
     for (const baseUrl of [
         'https://api.internetdata.io/', 'http://127.0.0.1:8080/v1/@edge', 'https://@api.internetdata.io',
-        'http://[::1]:8080', '/proxy/@edge', 'localhost:8080',
+        'http://[::1]:8080', '/proxy/@edge', 'proxy/@edge', 'localhost:8080',
     ]) {
         assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl }), baseUrl);
     }

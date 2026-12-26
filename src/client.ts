@@ -641,6 +641,11 @@ function checkApiKey(apiKey: unknown): string | undefined {
 // fetch refuses a URL holding a user or password, in an error that quotes the URL, so every call would
 // fail printing the password, and `authorizationUrl` would put it in a link for the person to follow.
 function holdsLogin(baseUrl: string): boolean {
+    // An `@` before any slash: `user:password@host` with no `//`, which the URL parser reads as a scheme
+    // and a path, or as a path of the page's own site, so the password would be sent in it.
+    if (/^[^\\/?#]*@/.test(baseUrl)) {
+        return true;
+    }
     // Read alone and against a page, which take `//user@host` and `http:user@host` differently.
     return [undefined, 'http://page.invalid/'].some((page) => {
         let url: URL;
@@ -650,8 +655,7 @@ function holdsLogin(baseUrl: string): boolean {
             // No request can be sent to what cannot be parsed, and fetch's error quotes that too.
             return page !== undefined && baseUrl.includes('@');
         }
-        // `user:password@host` with no scheme parses as a scheme and a path, and names no host.
-        return url.username !== '' || url.password !== '' || (url.host === '' && baseUrl.includes('@'));
+        return url.username !== '' || url.password !== '';
     });
 }
 
