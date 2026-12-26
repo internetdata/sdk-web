@@ -309,7 +309,29 @@ async function localOrigin(serve, run) {
     }
 }
 
-// The cases run at once, one retry each, so the table takes about the backoff before one retry.
+// The cases run at once, one retry each, so a table takes about the backoff before one retry.
+test('Retry-After says when to come back only as digits or an HTTP date', async () => {
+    const { status, body, cases } = data.retryAfter;
+    assert.ok(cases.length >= 22, 'the corpus no longer holds the values');
+    const serve = (i, res) => {
+        res.writeHead(status, { 'content-type': 'application/json', 'retry-after': cases[i].value });
+        res.end(JSON.stringify(body));
+    };
+    const started = Date.now();
+    await localOrigin(serve, (baseUrl, requests) => Promise.all(cases.map(async (c, i) => {
+        const named = `retryAfter/${c.value}`;
+        const kind = c.expect === 'quota' ? 'quota_exceeded' : 'rate_limited';
+        const client = new InternetData({ baseUrl: baseUrl(i), retries: 1 });
+        await assert.rejects(() => client.lookup('146.70.116.130'), (err) => {
+            assert.equal(err.kind, kind, `${named}: ${err.kind}, want ${kind}`);
+            return true;
+        });
+        assert.equal(requests[i], c.expect === 'quota' ? 1 : 2, `${named}: requests`);
+    })));
+    // A wait longer than a client can sleep is never slept as given.
+    assert.ok(Date.now() - started < 10_000, `the table took ${Date.now() - started} ms`);
+});
+
 test('a 200 that is not the documented answer is a server error, retried', async () => {
     const { status, expect, controls, cases } = data.unreadable;
     const all = [...controls, ...cases];
