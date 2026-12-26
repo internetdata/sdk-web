@@ -71,7 +71,8 @@ export interface Options {
     apiKey?: string;
     /**
      * Default `https://api.internetdata.io`. The `oauth` calls go to the apex
-     * this names: `api.` dropped, and `api-<env>.` read as `<env>.`.
+     * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. One holding
+     * a user or password is refused, since `fetch` sends nothing to it.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -153,6 +154,12 @@ export class InternetData {
         // Every path appended starts with a slash, and a second one is another
         // path, which the API answers with a redirect.
         const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+        if (holdsLogin(baseUrl)) {
+            // Never the URL itself, which holds the password.
+            throw new InternetDataError(
+                'bad_request', 'baseUrl must not hold a user or password: fetch sends no request to such a URL',
+            );
+        }
         // Looked up on each request rather than bound here, so a script that wraps
         // the page's fetch after this client is built still sees its requests.
         const fetchImpl: typeof globalThis.fetch = options.fetch
@@ -629,6 +636,23 @@ function checkApiKey(apiKey: unknown): string | undefined {
         throw new InternetDataError('bad_request', 'apiKey must not contain a character past U+00FF');
     }
     return key === '' ? undefined : key;
+}
+
+// fetch refuses a URL holding a user or password, in an error that quotes the URL, so every call would
+// fail printing the password, and `authorizationUrl` would put it in a link for the person to follow.
+function holdsLogin(baseUrl: string): boolean {
+    // Read alone and against a page, which take `//user@host` and `http:user@host` differently.
+    return [undefined, 'http://page.invalid/'].some((page) => {
+        let url: URL;
+        try {
+            url = new URL(baseUrl, page);
+        } catch {
+            // No request can be sent to what cannot be parsed, and fetch's error quotes that too.
+            return page !== undefined && baseUrl.includes('@');
+        }
+        // `user:password@host` with no scheme parses as a scheme and a path, and names no host.
+        return url.username !== '' || url.password !== '' || (url.host === '' && baseUrl.includes('@'));
+    });
 }
 
 /**

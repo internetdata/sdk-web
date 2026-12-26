@@ -688,3 +688,29 @@ test('every entitlement vocabulary case in the corpus comes back as served', asy
         assert.equal(t.state.calls, 1, name);
     }
 });
+
+// fetch refuses a URL with a user or password and quotes the URL in its error, so every call failed
+// printing the password, and `authorizationUrl` put it in a link.
+test('a base URL holding a user or password is refused when the client is built, without repeating it', () => {
+    const refused = [
+        'https://alice:s3cret@api.internetdata.io', 'https://alice@api.internetdata.io',
+        'https://:s3cret@api.internetdata.io/', 'http://alice:s3cret@127.0.0.1:99999', '//alice:s3cret@127.0.0.1',
+        'http:\\\\alice:s3cret@127.0.0.1', ' \thttps://alice:s3cret@api.internetdata.io',
+        'http:alice:s3cret@127.0.0.1', 'alice:s3cret@127.0.0.1:8080',
+    ];
+    for (const baseUrl of refused) {
+        assert.throws(() => new InternetData({ baseUrl: baseUrl }), (err) => {
+            assert.ok(err instanceof InternetDataError, `${baseUrl}: ${err}`);
+            assert.equal(err.kind, 'bad_request', baseUrl);
+            assert.ok(!/alice|s3cret/.test(`${err.message}\n${err.stack}\n${err.cause}`), `${baseUrl}: ${err.message}`);
+            return true;
+        }, baseUrl);
+    }
+    // An `@` anywhere but before the host is no login.
+    for (const baseUrl of [
+        'https://api.internetdata.io/', 'http://127.0.0.1:8080/v1/@edge', 'https://@api.internetdata.io',
+        'http://[::1]:8080', '/proxy/@edge', 'localhost:8080',
+    ]) {
+        assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl }), baseUrl);
+    }
+});
