@@ -224,7 +224,9 @@ export class InternetData {
      * one address is one cache entry, one stored entry and one request. Anything
      * that is not an IP address is refused as `bad_request` before it is sent: an AS
      * is `lookupAsn`'s, and a domain `lookupDomain`'s. So is one holding a lone
-     * surrogate, as every argument a lookup sends is.
+     * surrogate, as every argument a lookup sends is. The message never repeats the
+     * text, which may be a visitor's. A zone on an IPv6 address is not refused here: a
+     * public one is sent as passed, and the API refuses it.
      *
      * With `userAgent`, the answer is cached, stored and shared on the address and
      * that agent together: apart from the address's plain answer and from another
@@ -247,10 +249,10 @@ export class InternetData {
         // The API answers an AS or a domain at this path too, in a shape this
         // call cannot read, so one sent here would fail as three retried server errors.
         if (typeof ip !== 'string' || !isAddress(unmapped(ip))) {
-            // Not `String` of an object, which throws for one with no prototype.
-            const shown = typeof ip === 'object' && ip !== null ? 'object' : String(ip);
-            throw new InternetDataError('bad_request', `'${shown}' is not an IP address: `
-                + 'look up an AS with lookupAsn, and a domain with lookupDomain');
+            // Never the text itself, which a visitor may have written into a header the caller passes on.
+            throw new InternetDataError(
+                'bad_request', 'not an IP address: look up an AS with lookupAsn, and a domain with lookupDomain',
+            );
         }
         const carried = unmapped(ip);
         if (isBogon(carried)) {

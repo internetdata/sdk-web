@@ -190,12 +190,12 @@ test('a lone surrogate in a batch is that entry\'s bad_request, and the rest are
     }
 });
 
-// The message named the value with String(), which throws a bare TypeError for an object with no prototype.
+// `String` throws a bare TypeError for an object with no prototype, so the value is never read as text.
 test('a lookup of an object with no prototype is a bad_request', async () => {
     const o = origin();
     const client = new InternetData({ fetch: o.fetch });
     await assert.rejects(() => client.lookup(Object.create(null)), (err) => (
-        err instanceof InternetDataError && err.kind === 'bad_request' && err.message.startsWith("'object' is not an IP")
+        err instanceof InternetDataError && err.kind === 'bad_request' && err.message.startsWith('not an IP address: ')
     ));
     assert.deepEqual(o.seen, []);
 });

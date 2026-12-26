@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -230,6 +231,63 @@ test('a bogon is answered locally in the full paid shape', async () => {
         assert.deepEqual(r.hostedDomains, want.hostedDomains);
     }
     assert.equal(stub.calls.length, 0, 'a bogon must not reach the network');
+});
+
+// The address is a path of its own on the API, so `myip` is another call. The origin answers whatever it
+// is asked, as the API answers `myip`, so a text that is sent reads as an answer. A batch still sends one,
+// and hands the API's refusal back under it.
+test('text that is no IP address is refused before anything is sent, and never repeated', async () => {
+    const { texts, expect } = data.notAddresses;
+    assert.ok(texts.length >= 20, 'the corpus no longer holds the texts');
+    const answering = stubFetch({ body: served('8.8.8.8') });
+    for (const cache of [undefined, false]) {
+        const c = new InternetData({ fetch: answering.fetch, cache: cache });
+        for (const text of texts) {
+            const named = `notAddresses/${JSON.stringify(text)}`;
+            await assert.rejects(() => c.lookup(text), (err) => {
+                assert.ok(err instanceof InternetDataError, `${named}: wrong error type: ${err}`);
+                assert.equal(err.kind, expect.kind, named);
+                assert.equal(err.retryable, expect.retryable, `${named}: retryable`);
+                assert.equal(err.status, undefined, `${named}: status`);
+                assert.ok(err.message.startsWith(expect.messageStarts), `${named}: ${err.message}`);
+                assert.ok(text.trim().length < 3 || !err.message.includes(text), `${named}: names the text`);
+                return true;
+            }, `${named}: answered, want ${expect.kind}`);
+        }
+    }
+    assert.equal(answering.calls.length, expect.requests);
+
+    const stub = routedFetch({});
+    const got = await new InternetData({ fetch: stub.fetch, retries: 0 }).lookupBatch(texts);
+    assert.deepEqual([...got.keys()], texts);
+    for (const text of texts) {
+        assert.equal(got.get(text).kind, 'bad_request', JSON.stringify(text));
+        assert.equal(got.get(text).status, 400, `${JSON.stringify(text)}: the API's own refusal`);
+    }
+});
+
+// Refusing a good address is far worse than sending a bad one, so every address the corpus holds that
+// Node reads as one is looked up, zoned or not.
+test('every address in the corpus is looked up, none refused', async () => {
+    const addresses = new Set([
+        ...data.isBogon.map((c) => c.ip),
+        ...data.ipv4Mapped.flatMap((c) => [c.ip, c.carries]),
+        ...data.ipv6Spellings.flatMap((g) => [...g.ips, g.carries]),
+        ...data.lookup.filter((c) => c.call === 'lookup').map((c) => c.target),
+        ...data.batch.flatMap((c) => c.input ?? []),
+        '0000:0000:0000:0000:0000:ffff:255.255.255.255', '2606:4700:4700::1111%eth0', '::ffff:8.8.8.8%eth0',
+        '1:2:3:4:5:6:7::', '::2:3:4:5:6:7:8', '64:ff9b::8.8.8.8', '2606:4700:4700::ABCD', '255.255.255.254',
+    ]);
+    const c = new InternetData({ cache: false, fetch: stubFetch({ body: served('8.8.8.8') }).fetch });
+    let read = 0;
+    for (const ip of addresses) {
+        // A zone is an IPv6 address's alone.
+        if (isIP(ip.replace(/^([^%]*:[^%]*)%.+$/, '$1')) !== 0) {
+            await c.lookup(ip);
+            read += 1;
+        }
+    }
+    assert.ok(read > 2000, `only ${read} addresses`);
 });
 
 // Absent is "not in this answer", never false or zero, at the top level and inside a shared object
