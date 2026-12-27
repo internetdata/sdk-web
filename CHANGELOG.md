@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.6.1 - 2026-12-27
+
+### Fixes
+
+- Keep over-long batch lines from failing the addresses sent with them ([`ebeac0f`](https://github.com/internetdata/sdk-web/commit/ebeac0fd300973d337ce2cb8fc60267afa1c92a6))
+- Expire cached answers on runtimes that drop timers, such as Workers ([`83a6526`](https://github.com/internetdata/sdk-web/commit/83a6526bd32070591f6812d28dbc0dda2f1e9437))
+- Refuse an option with no text form as bad_request, not a TypeError ([`b35c475`](https://github.com/internetdata/sdk-web/commit/b35c475e77ab890272ed93350e03285fcafc7e66))
+
 ## 2.6.0 - 2026-12-26
 
 ### Features
