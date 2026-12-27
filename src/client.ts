@@ -37,6 +37,9 @@ const BATCH_MAX = 1000;
 // The longest body POST /batch reads: a longer one is refused whole, with a 413.
 const BATCH_MAX_BYTES = 512 * 1024;
 
+// A batch's body before any entry is in it.
+const BATCH_ENVELOPE = '{"ips":[],"user_agents":{}}';
+
 // The most entries a Map holds in V8, so a larger cache could never fill. lru-cache sets room for
 // `max` aside at construction, so one far past it exhausts memory or throws a bare RangeError.
 const MAX_CACHE_ENTRIES = 2 ** 24;
@@ -484,10 +487,7 @@ export class InternetData {
         // A per-call concurrency gets its own limiter; without one the call
         // would share the instance's budget and silently ignore the override.
         const limit = concurrency === undefined ? this.limit : pLimit(concurrency);
-        const chunks: string[][] = [];
-        for (let i = 0; i < sending.length; i += BATCH_MAX) {
-            chunks.push(...withinBytes(sending.slice(i, i + BATCH_MAX), agents));
-        }
+        const chunks = batchChunks(sending, agents);
         await Promise.all([
             ...chunks.map((chunk) => limit(async () => {
                 const kept: Promise<void>[] = [];
@@ -796,15 +796,37 @@ function batchRequest(chunk: string[], agents: Map<string, string>): BatchLookup
     return sent.length === 0 ? { ips: chunk } : { ips: chunk, user_agents: Object.fromEntries(sent) };
 }
 
-// A chunk whose body is too long is halved until each part fits, so over-long lines never take the rest
-// down with them. One too long on its own is sent alone, and the API's 413 is that entry's error.
-function withinBytes(chunk: string[], agents: Map<string, string>): string[][] {
-    const bytes = new TextEncoder().encode(JSON.stringify(batchRequest(chunk, agents))).length;
-    if (bytes <= BATCH_MAX_BYTES || chunk.length === 1) {
-        return [chunk];
+/**
+ * The requests a batch is sent in, each of at most BATCH_MAX addresses and a body the API reads, so
+ * over-long lines never take the rest down with them. One too long on its own is sent alone, and the
+ * API's 413 is its error. Measured entry by entry and never throwing: many enormous lines together are
+ * more than one string holds, and a throw here would leave the lookups awaiting this batch unsettled.
+ */
+function batchChunks(ips: string[], agents: Map<string, string>): string[][] {
+    const utf8 = new TextEncoder();
+    // A string longer than any body is not serialized at all.
+    const size = (text: string) => (
+        text.length > BATCH_MAX_BYTES ? text.length : utf8.encode(JSON.stringify(text)).length
+    );
+    const chunks: string[][] = [];
+    let chunk: string[] = [];
+    let bytes = BATCH_ENVELOPE.length;
+    for (const ip of ips) {
+        const agent = agents.get(ip);
+        // Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+        const entry = size(ip) + 1 + (agent === undefined ? 0 : size(ip) + size(agent) + 2);
+        if (chunk.length === BATCH_MAX || (chunk.length > 0 && bytes + entry > BATCH_MAX_BYTES)) {
+            chunks.push(chunk);
+            chunk = [];
+            bytes = BATCH_ENVELOPE.length;
+        }
+        chunk.push(ip);
+        bytes += entry;
     }
-    const half = chunk.length >> 1;
-    return [...withinBytes(chunk.slice(0, half), agents), ...withinBytes(chunk.slice(half), agents)];
+    if (chunk.length > 0) {
+        chunks.push(chunk);
+    }
+    return chunks;
 }
 
 /**
