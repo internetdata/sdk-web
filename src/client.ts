@@ -34,6 +34,9 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 // chunks of this size.
 const BATCH_MAX = 1000;
 
+// The longest body POST /batch reads: a longer one is refused whole, with a 413.
+const BATCH_MAX_BYTES = 512 * 1024;
+
 // The most entries a Map holds in V8, so a larger cache could never fill. lru-cache sets room for
 // `max` aside at construction, so one far past it exhausts memory or throws a bare RangeError.
 const MAX_CACHE_ENTRIES = 2 ** 24;
@@ -397,11 +400,12 @@ export class InternetData {
      * Bogons are answered locally, cached answers are reused, the cache's `store`
      * is read for the rest, and an address with a request already in flight, a
      * lookup's or another batch's, awaits that request; everything else goes to
-     * the batch endpoint in chunks of up to 1000 addresses, with at most
-     * `concurrency` chunks in flight, and a lookup arriving meanwhile awaits this
-     * batch's answer for its address. Keyed by address rather than positional, so
-     * duplicates in the input collapse to a single entry and the caller never has
-     * to line two lists up. An address that fails carries its error as its value,
+     * the batch endpoint in chunks of up to 1000 addresses and 512 KB of body, so an
+     * over-long line never fails the others, with at most `concurrency` chunks in
+     * flight, and a lookup arriving meanwhile awaits this batch's answer for its
+     * address. Keyed by address rather than positional, so duplicates in the input
+     * collapse to a single entry and the caller never has to line two lists up.
+     * An address that fails carries its error as its value,
      * so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered,
      * and a chunk that fails as a whole marks every address in it. An entry the
@@ -482,7 +486,7 @@ export class InternetData {
         const limit = concurrency === undefined ? this.limit : pLimit(concurrency);
         const chunks: string[][] = [];
         for (let i = 0; i < sending.length; i += BATCH_MAX) {
-            chunks.push(sending.slice(i, i + BATCH_MAX));
+            chunks.push(...withinBytes(sending.slice(i, i + BATCH_MAX), agents));
         }
         await Promise.all([
             ...chunks.map((chunk) => limit(async () => {
@@ -790,6 +794,17 @@ function cacheKey(ip: string, agent: string | undefined): string {
 function batchRequest(chunk: string[], agents: Map<string, string>): BatchLookupRequest {
     const sent = chunk.filter((ip) => agents.has(ip)).map((ip) => [ip, agents.get(ip)!] as const);
     return sent.length === 0 ? { ips: chunk } : { ips: chunk, user_agents: Object.fromEntries(sent) };
+}
+
+// A chunk whose body is too long is halved until each part fits, so over-long lines never take the rest
+// down with them. One too long on its own is sent alone, and the API's 413 is that entry's error.
+function withinBytes(chunk: string[], agents: Map<string, string>): string[][] {
+    const bytes = new TextEncoder().encode(JSON.stringify(batchRequest(chunk, agents))).length;
+    if (bytes <= BATCH_MAX_BYTES || chunk.length === 1) {
+        return [chunk];
+    }
+    const half = chunk.length >> 1;
+    return [...withinBytes(chunk.slice(0, half), agents), ...withinBytes(chunk.slice(half), agents)];
 }
 
 /**
