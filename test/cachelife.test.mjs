@@ -121,6 +121,28 @@ test('a capped answer read from the store raises again', async () => {
     });
 });
 
+// Cloudflare Workers among other runtimes drop a timer still pending when a request ends, so a time
+// kept until a timer clears it is kept for good, and nothing expires.
+test('an answer past its TTL is asked for again where timers never fire', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    const server = api();
+    const client = new InternetData({ fetch: server.fetch, cache: { ttlMs: 5000 } });
+
+    await client.lookup('45.83.91.1');
+    await client.lookup('45.83.91.1');
+    assert.equal(server.state.requests, 1);
+
+    now += 5001;
+    await client.lookup('45.83.91.1');
+    assert.equal(server.state.requests, 2, 'lookup answered from an entry past its TTL');
+
+    now += 5001;
+    await client.lookupBatch(['45.83.91.1']);
+    assert.equal(server.state.requests, 3, 'lookupBatch answered from an entry past its TTL');
+});
+
 // lru-cache reads a zero or NaN TTL as none, so a reduced answer would stay for good.
 test('a cache TTL or size that is not a whole number from 1 is refused where it is set', () => {
     const refused = [
