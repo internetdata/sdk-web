@@ -16,8 +16,8 @@ import { OauthApi } from './oauth.js';
 import { isAsnLookup, isBatch, isBatchError, isDomainLookup, isEntitlement, isLookup } from './shapes.js';
 import { isCacheStore, lifeMs, storeScope, StoreTier, type CacheStore } from './store.js';
 import {
-    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, strictEncode, withoutClientOption,
-    withRetry,
+    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, shown, strictEncode,
+    withoutClientOption, withRetry,
 } from './transport.js';
 import {
     toAsnResult, toDomainResult, toResult, type AsnResult, type DomainLookupResponse, type DomainResult,
@@ -711,7 +711,7 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
         return undefined;
     }
     if (!(typeof value === 'number' && Number.isSafeInteger(value) && value >= 1)) {
-        throw new InternetDataError('bad_request', `cache.${name} must be a whole number from 1, got ${String(value)}`);
+        throw new InternetDataError('bad_request', `cache.${name} must be a whole number from 1, got ${shown(value)}`);
     }
     if (name === 'max' && value > MAX_CACHE_ENTRIES) {
         throw new InternetDataError('bad_request', `cache.max must be at most ${MAX_CACHE_ENTRIES}`);

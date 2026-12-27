@@ -111,6 +111,28 @@ test('a concurrency below 1 or not whole is refused before any request', async (
     assert.doesNotThrow(() => new InternetData({ concurrency: Infinity }));
 });
 
+// `String` cannot read an object with no prototype, so naming the refused value threw a TypeError.
+test('an option that has no text form is refused as any other bad value is', async () => {
+    const bad = Object.create(null);
+    const refused = (name) => (err) => {
+        assert.ok(err instanceof InternetDataError, `${name}: ${err}`);
+        assert.equal(err.kind, 'bad_request', name);
+        assert.ok(err.message.startsWith(`${name} must be`), `${name}: ${err.message}`);
+        return true;
+    };
+    for (const name of ['retries', 'timeoutMs', 'concurrency']) {
+        assert.throws(() => new InternetData({ [name]: bad }), refused(name));
+    }
+    for (const name of ['max', 'ttlMs']) {
+        assert.throws(() => new InternetData({ cache: { [name]: bad } }), refused(`cache.${name}`));
+    }
+    const client = new InternetData({ fetch: () => assert.fail('the network must not be reached') });
+    for (const name of ['retries', 'timeoutMs']) {
+        await assert.rejects(() => client.lookup('9.9.9.9', { [name]: bad }), refused(name));
+    }
+    await assert.rejects(() => client.lookupBatch(['9.9.9.9'], { concurrency: bad }), refused('concurrency'));
+});
+
 test('retries are configurable per call', async () => {
     let calls = 0;
     const fetchFn = async () => {

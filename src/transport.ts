@@ -77,7 +77,7 @@ export function checkTimeout(timeoutMs: number | undefined): number | undefined 
         && !(typeof timeoutMs === 'number' && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS)) {
         throw new InternetDataError(
             'bad_request',
-            `timeoutMs must be from 1 to ${MAX_TIMEOUT_MS} milliseconds, got ${String(timeoutMs)}`,
+            `timeoutMs must be from 1 to ${MAX_TIMEOUT_MS} milliseconds, got ${shown(timeoutMs)}`,
         );
     }
     return timeoutMs;
@@ -97,7 +97,7 @@ export function checkRetries(retries: number | null | undefined): number | undef
     if (!(typeof retries === 'number' && retries >= 0
         && (Number.isInteger(retries) || retries === Infinity))) {
         throw new InternetDataError(
-            'bad_request', `retries must be a whole number from 0, got ${String(retries)}`,
+            'bad_request', `retries must be a whole number from 0, got ${shown(retries)}`,
         );
     }
     return retries;
@@ -115,10 +115,19 @@ export function checkConcurrency(concurrency: number | null | undefined): number
     if (!(typeof concurrency === 'number' && concurrency >= 1
         && (Number.isInteger(concurrency) || concurrency === Infinity))) {
         throw new InternetDataError(
-            'bad_request', `concurrency must be a whole number of at least 1, got ${String(concurrency)}`,
+            'bad_request', `concurrency must be a whole number of at least 1, got ${shown(concurrency)}`,
         );
     }
     return concurrency;
+}
+
+/** A refused value as its message names it: `String` throws for one such as `Object.create(null)`. */
+export function shown(value: unknown): string {
+    try {
+        return String(value);
+    } catch {
+        return `an unprintable ${typeof value}`;
+    }
 }
 
 /**
