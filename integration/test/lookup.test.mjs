@@ -39,7 +39,7 @@ const PAID_IN = { location: ['city', 'latitude'], asn: ['type'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-// `keyed` is a key's answer, which carries `cap_reached` (false); a keyless one carries none.
+// `keyed` is a key's answer, which may carry `cap_reached`; a keyless one never does.
 function assertBasics(result, label, { ip = PROBE, keyed = false } = {}) {
     assert.equal(result.ip, ip, label);
     for (const flag of FLAGS) {

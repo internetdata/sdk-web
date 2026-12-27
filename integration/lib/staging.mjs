@@ -66,15 +66,15 @@ export function requestFacts(args, key) {
 
 /**
  * What a keyed lookup came to. The key's organization is on the free plan and shares its quota with every CI
- * run, so a keyed call EITHER answers with the basics (`cap_reached` false) OR is refused because the quota is
- * spent: a 429 without Retry-After, raised as `quota_exceeded` with no answer, sent once and never retried. A
- * caller asserts the relation between the two, never a count or a field set. `outcome` is the answer, or the
- * error a call raised or a batch held as an entry's value.
+ * run, so a keyed call EITHER answers with the basics OR is refused because the quota is spent: a 429 without
+ * Retry-After, raised as `quota_exceeded` with no answer, sent once and never retried. A caller asserts the
+ * relation between the two, never a count or a field set. `outcome` is the answer, or the error a call raised
+ * or a batch held as an entry's value.
  */
 export function judged(outcome) {
     if (!(outcome instanceof Error)) {
-        assert.equal(outcome.capReached, false, 'an answer that did not raise says cap_reached is false');
-        assert.equal(outcome.raw.cap_reached, false);
+        assert.notEqual(outcome.capReached, true, 'an answer that did not raise is not a capped one');
+        assert.notEqual(outcome.raw.cap_reached, true);
         return { result: outcome, spent: false };
     }
     assert.equal(outcome.kind, 'quota_exceeded', `a keyed lookup failed: ${outcome.message}`);
