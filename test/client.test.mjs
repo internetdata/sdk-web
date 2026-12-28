@@ -790,6 +790,9 @@ test('a base URL holding a user or password is refused when the client is built,
             assert.ok(!/alice|s3cret/.test(`${err.message}\n${err.stack}\n${err.cause}`), `${baseUrl}: ${err.message}`);
             return true;
         }, baseUrl);
+        // With a key too: the login is never dropped for it, nor sent beside it.
+        assert.throws(() => new InternetData({ baseUrl: baseUrl, apiKey: 'k' }),
+            (err) => err.kind === 'bad_request', `${baseUrl} with a key`);
     }
     // An `@` anywhere but before the host is no login.
     for (const baseUrl of [
