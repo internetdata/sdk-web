@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.7.0 - 2026-12-28
+
+### Features
+
+- Type how a residential or mobile proxy matched ([`145a28f`](https://github.com/internetdata/sdk-web/commit/145a28f36f20dbd350659ac496aba978095ed205))
+
 ## 2.6.1 - 2026-12-27
 
 ### Fixes
