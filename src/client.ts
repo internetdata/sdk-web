@@ -64,7 +64,8 @@ export interface CacheOptions {
     /**
      * Where answers outlive this client: read after the in-memory cache misses and
      * before the network, and written after each answer the API serves. Bogons,
-     * errors, `myIp` and `myEntitlement` are never stored.
+     * errors, `myIp` and `myEntitlement` are never stored. A `get` that has not
+     * answered within a second reads as a miss, and no lookup waits for a `set`.
      */
     store?: CacheStore;
 }
@@ -294,7 +295,8 @@ export class InternetData {
             return stored;
         }
         const served = await this.serve(ip, agent, options);
-        await this.store?.set(ip, agent, served);
+        // Never waited for: a `set` that does not settle would hold the answer. It catches its own errors.
+        void this.store?.set(ip, agent, served);
         return served;
     }
 
@@ -497,7 +499,6 @@ export class InternetData {
         const chunks = batchChunks(sending, agents);
         await Promise.all([
             ...chunks.map((chunk) => limit(async () => {
-                const kept: Promise<void>[] = [];
                 for (const [ip, answer] of await this.lookupChunk(chunk, agents, options)) {
                     const landing = led.get(ip);
                     if (landing === undefined) {
@@ -508,10 +509,9 @@ export class InternetData {
                         landing.resolve(answer);
                     }
                     if (this.store !== null && !(answer instanceof InternetDataError)) {
-                        kept.push(this.store.set(ip, agents.get(ip), answer));
+                        void this.store.set(ip, agents.get(ip), answer);
                     }
                 }
-                await Promise.all(kept);
             })),
             ...shared.map(async ([ip, answer]) => {
                 try {

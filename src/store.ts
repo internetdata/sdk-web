@@ -13,16 +13,22 @@ import { toResult, type LookupResponse, type Result } from './types.js';
  * agent appends it, `?user_agent=` and the agent percent-encoded, since its answer
  * carries that agent's verdict. `set` is handed how long
  * the answer stays fresh; dropping it once that has passed is the store's job.
+ *
+ * A `get` that has not answered within a second reads as a miss, and the API is
+ * asked. No lookup waits for a `set` to finish.
  */
 export interface CacheStore {
     get(key: string): Promise<Result | undefined> | Result | undefined;
     set(key: string, result: Result, ttlMs: number): Promise<void> | void;
 }
 
+// The longest a lookup waits for a store's `get`.
+const STORE_WAIT_MS = 1000;
+
 /**
  * The client's side of a `CacheStore`. A store is a cache, never a source of
- * errors: one that throws or rejects reads as a miss and a write that fails is
- * dropped, so either costs a request and never an answer. An entry it hands back
+ * errors: one that throws, rejects or has not answered in time reads as a miss and a write that
+ * fails is dropped, so each costs a request and never an answer. An entry it hands back
  * is read the way an answer off the wire is, so one that is not a lookup answer
  * is a miss too.
  */
@@ -36,7 +42,7 @@ export class StoreTier {
     async get(ip: string, agent: string | undefined): Promise<Result | undefined> {
         let stored: unknown;
         try {
-            stored = await this.store.get(this.keyFor(ip, agent));
+            stored = await within(STORE_WAIT_MS, this.store.get(this.keyFor(ip, agent)));
         } catch {
             return undefined;
         }
@@ -59,6 +65,14 @@ export class StoreTier {
         const key = `${this.scope}:${ip}`;
         return agent === undefined ? key : `${key}?user_agent=${strictEncode(agent)}`;
     }
+}
+
+// What `value` settles to, or `undefined` once `ms` have passed without it.
+function within<T>(ms: number, value: Promise<T> | T): Promise<T | undefined> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(undefined), ms);
+        void Promise.resolve(value).then(resolve, reject).finally(() => clearTimeout(timer));
+    });
 }
 
 /**

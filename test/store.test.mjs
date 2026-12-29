@@ -245,6 +245,58 @@ test('a store that throws or rejects reads as a miss, and a failed write is drop
     }
 });
 
+// Fails rather than hangs where a call never settles.
+function soon(promise, ms = 5000) {
+    let timer;
+    const late = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`still waiting after ${ms} ms`)), ms);
+    });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+const never = () => new Promise(() => {});
+
+const both = (client) => soon(Promise.all([
+    client.lookup('146.70.116.130'), client.lookupBatch(['146.70.116.131', '146.70.116.132']),
+]));
+
+// A store that never answered held every lookup of that address, the shared request with it.
+test('a get that has not answered within a second reads as a miss', async () => {
+    const server = api();
+    const client = new InternetData({ fetch: server.fetch, cache: { store: { get: never, set: () => {} } } });
+
+    const started = Date.now();
+    const [one, batch] = await both(client);
+
+    assert.ok(Date.now() - started >= 900, 'the store was given no time to answer');
+    assert.equal(one.ip, '146.70.116.130');
+    assert.equal(batch.get('146.70.116.132').ip, '146.70.116.132');
+    assert.deepEqual(server.state.paths.sort(), ['/146.70.116.130', '/batch']);
+});
+
+test('a set that never settles holds no lookup', async () => {
+    const server = api();
+    const client = new InternetData({ fetch: server.fetch, cache: { store: { get: () => undefined, set: never } } });
+
+    const [one, batch] = await both(client);
+
+    assert.equal(one.ip, '146.70.116.130');
+    assert.equal(batch.get('146.70.116.132').ip, '146.70.116.132');
+    assert.equal((await soon(client.lookup('146.70.116.130'))).ip, '146.70.116.130');
+    assert.deepEqual(server.state.paths.sort(), ['/146.70.116.130', '/batch']);
+});
+
+test('a get that answers well inside the second is used', async () => {
+    const store = mapStore();
+    await new InternetData({ fetch: api().fetch, cache: { store: store } }).lookup('146.70.116.130');
+    const slow = (key) => new Promise((resolve) => setTimeout(() => resolve(store.entries.get(key)), 200));
+    const server = api();
+    const client = new InternetData({ fetch: server.fetch, cache: { store: { get: slow, set: () => {} } } });
+
+    assert.equal((await client.lookup('146.70.116.130')).ip, '146.70.116.130');
+    assert.deepEqual(server.state.paths, []);
+});
+
 // What a store hands back is read the way an answer off the wire is: anything
 // that is not a lookup answer is a miss, and the served answer replaces it.
 test('a stored entry that is not a lookup answer is a miss', async () => {
