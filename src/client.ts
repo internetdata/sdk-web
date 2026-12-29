@@ -78,7 +78,10 @@ export interface Options {
     /**
      * Default `https://api.internetdata.io`. The `oauth` calls go to the apex
      * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. One holding
-     * a user or password is refused, since `fetch` sends nothing to it.
+     * a user or password is refused, since `fetch` sends nothing to it. So is an
+     * `@` past the host, which a password holding a raw `/`, `?` or `#` leaves
+     * there: write a literal one in a path as `%40`. One opening a later path
+     * segment, as in `/v1/@edge`, is taken as it is.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -163,7 +166,9 @@ export class InternetData {
         if (holdsLogin(baseUrl)) {
             // Never the URL itself, which holds the password.
             throw new InternetDataError(
-                'bad_request', 'baseUrl must not hold a user or password: fetch sends no request to such a URL',
+                'bad_request',
+                'baseUrl must not hold a user or password, which no request can carry, '
+                + 'and a literal @ in its path is written %40',
             );
         }
         // Looked up on each request rather than bound here, so a script that wraps
@@ -649,7 +654,7 @@ function checkApiKey(apiKey: unknown): string | undefined {
 function holdsLogin(baseUrl: string): boolean {
     // An `@` before any slash: `user:password@host` with no `//`, which the URL parser reads as a scheme
     // and a path, or as a path of the page's own site, so the password would be sent in it.
-    if (/^[^\\/?#]*@/.test(baseUrl)) {
+    if (/^[^\\/?#]*@/.test(baseUrl) || holdsStrayAt(baseUrl)) {
         return true;
     }
     // Read alone and against a page, which take `//user@host` and `http:user@host` differently.
@@ -663,6 +668,19 @@ function holdsLogin(baseUrl: string): boolean {
         }
         return url.username !== '' || url.password !== '';
     });
+}
+
+// A password holding a raw `/`, `?` or `#` ends the host early: `https://alice:123/456@host` is the
+// host `alice` and port 123, where the key would go, with the `@` past it. A path may still open a
+// later segment with one, as in `/v1/@edge`, when nothing from there to the next `/` reads as a host.
+function holdsStrayAt(baseUrl: string): boolean {
+    // As the URL parser reads it: no tab or newline, no blank at either end, and `\` ending a host.
+    const url = baseUrl.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
+        .replace(/\\/g, '/');
+    const past = url.replace(/^(?:[a-z][a-z\d+.-]*:\/*|\/\/+)[^/?#]*/i, '');
+    const path = past.split(/[?#]/, 1)[0]!;
+    return past.slice(path.length).includes('@') || path.replace(/^\/+/, '').split('/')
+        .some((segment, i) => segment.includes('@') && !(i > 0 && /^@[^.:@]*$/.test(segment)));
 }
 
 /**

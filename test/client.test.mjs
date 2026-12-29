@@ -773,6 +773,37 @@ test('every entitlement and lookup vocabulary case in the corpus comes back as s
     }
 });
 
+// A password holding a raw `/`, `?` or `#` ends the host early, so `https://alice:123/456@host` named
+// the host `alice` and port 123, and the key was sent there.
+test('a base URL whose password holds a raw /, ? or # is refused, with nothing sent', () => {
+    const { baseUrlLogin } = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
+    let sent = 0;
+    const fetch = async () => {
+        sent++;
+        return Response.json({});
+    };
+    const spelled = [
+        'https:\\\\alice:123\\456@api.internetdata.io', '//alice:123/456@api.internetdata.io',
+        'https:alice:123/456@api.internetdata.io', 'alice:123/456@api.internetdata.io',
+        'https:/\t/alice:123/456@api.internetdata.io', ' https://alice:123/456@api.internetdata.io',
+        'https://alice:123/456/@localhost:8080',
+    ];
+    assert.ok(baseUrlLogin.refused.length > 0 && baseUrlLogin.accepted.length > 0);
+    for (const baseUrl of [...baseUrlLogin.refused, ...spelled]) {
+        assert.throws(() => new InternetData({ baseUrl: baseUrl, apiKey: 'k', fetch: fetch }), (err) => {
+            assert.ok(err instanceof InternetDataError, `${baseUrl}: ${err}`);
+            assert.equal(err.kind, 'bad_request', baseUrl);
+            assert.ok(!/alice|123|456|internetdata\.io|localhost/.test(err.message), `${baseUrl}: ${err.message}`);
+            assert.ok(!/alice|api\.internetdata\.io/.test(`${err.stack}\n${err.cause}`), baseUrl);
+            return true;
+        }, baseUrl);
+    }
+    for (const baseUrl of baseUrlLogin.accepted) {
+        assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl, apiKey: 'k', fetch: fetch }), baseUrl);
+    }
+    assert.equal(sent, 0, 'a request was sent');
+});
+
 // fetch refuses a URL with a user or password and quotes the URL in its error, so every call failed
 // printing the password, and `authorizationUrl` put it in a link.
 test('a base URL holding a user or password is refused when the client is built, without repeating it', () => {
