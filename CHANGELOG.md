@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.7.1 - 2026-12-29
+
+### Fixes
+
+- Refuse a base URL whose password holds a raw /, ? or # ([`4fa3f4e`](https://github.com/internetdata/sdk-web/commit/4fa3f4e3e40086c85b3804fb8b4e8c5161923c34))
+- Refuse a domain that would ask for another path ([`5fafd98`](https://github.com/internetdata/sdk-web/commit/5fafd989b3700bb43fa811f315813fd0146fa83d))
+- Stop waiting on a cache store that never answers ([`06b1a3a`](https://github.com/internetdata/sdk-web/commit/06b1a3a3289ce8b949893f0cee37b9768a7a6941))
+- Keep what a slow store holds, and let its write finish ([`2959049`](https://github.com/internetdata/sdk-web/commit/29590492fc6cf478363388a9097623968989588f))
+
 ## 2.7.0 - 2026-12-28
 
 ### Features
