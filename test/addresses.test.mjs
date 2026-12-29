@@ -108,6 +108,22 @@ test('a domain that is not a string, and an AS number that is neither number nor
     assert.deepEqual(o.seen, []);
 });
 
+// The URL reads `.` and `..` as steps in the path, so `..` asked for `/`.
+test('text that names no domain, as `..` or a slash, is a bad_request before any request', async () => {
+    const o = origin();
+    const client = new InternetData({ fetch: o.fetch, retries: 0 });
+    for (const domain of ['', '.', '..', '/', '../myip', 'example.com/', 'example.com/x']) {
+        await assert.rejects(() => client.lookupDomain(domain), refused('not a domain name'), JSON.stringify(domain));
+    }
+    assert.deepEqual(o.seen, []);
+
+    const named = ['example.com', 'example.com.', '...', 'münchen.de', 'xn--mnchen-3ya.de', '例え.テスト'];
+    for (const domain of named) {
+        await client.lookupDomain(domain).catch(() => {});
+    }
+    assert.deepEqual(o.seen.map(decodeURIComponent), named.map((domain) => `/domain/${domain}`));
+});
+
 test('isBogon of anything but a string is false', () => {
     const client = new InternetData();
     for (const ip of NOT_STRINGS) {

@@ -361,8 +361,10 @@ export class InternetData {
      * whether it is a disposable email domain among them.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
-     * `bad_request`, and anything that is not a string is refused before it is
-     * sent. A capped answer is thrown as `quota_exceeded`, as `lookup`'s is.
+     * `bad_request`. Anything that is not a string is refused before it is sent,
+     * and so are the empty string, `.`, `..` and text holding a `/`, none of which
+     * names a domain. A capped answer is thrown as `quota_exceeded`, as
+     * `lookup`'s is.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
         checkDomain(domain);
@@ -706,12 +708,17 @@ function checkAddresses(ips: unknown): string[] {
     return listed;
 }
 
-// A missing domain was sent as the path's own placeholder.
+// A missing domain was sent as the path's own placeholder. The URL reads `.` and `..` as steps in the
+// path, so `..` asked for `/`; nor is the empty string, or text holding a slash, a domain.
 function checkDomain(domain: unknown): void {
     if (typeof domain !== 'string') {
         throw new InternetDataError('bad_request', 'domain must be a string');
     }
     checkWellFormed('domain', domain);
+    if (domain === '' || domain === '.' || domain === '..' || domain.includes('/')) {
+        // Never the text itself, as `lookup` never repeats what it refuses.
+        throw new InternetDataError('bad_request', 'not a domain name');
+    }
 }
 
 /** An AS number, or the string a caller without types holds it in. */
