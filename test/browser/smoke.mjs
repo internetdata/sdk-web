@@ -365,10 +365,26 @@ test('PKCE in a page served over plain http is refused as bad_request', async ()
     }
 });
 
+test('an aborted signal rejects with its reason, before a request and during one', async () => {
+    const asked = requests.length;
+    const got = await page.evaluate(async (api) => {
+        const { InternetData } = await import('/dist/index.js');
+        const client = new InternetData({ baseUrl: api, timeoutMs: 5000 });
+        const before = await client.lookup('45.83.91.1', { signal: AbortSignal.abort() }).catch((e) => e.name);
+        const controller = new AbortController();
+        const pending = client.lookup('45.83.91.250', { signal: controller.signal }).catch((e) => e.name);
+        setTimeout(() => controller.abort(), 100);
+        return { before: before, during: await pending };
+    }, API);
+    assert.deepEqual(got, { before: 'AbortError', during: 'AbortError' });
+    assert.deepEqual(requests.slice(asked).map((r) => r.path), ['/45.83.91.250']);
+    assert.deepEqual(problems, []);
+});
+
 test('every request the client made stayed inside the CORS policy, and nothing else left', () => {
-    // The eleven the tests above make, and one for each group of IPv6 spellings, each once: nothing
+    // The twelve the tests above make, and one for each group of IPv6 spellings, each once: nothing
     // retried or sent twice.
-    assert.equal(requests.length, 11 + SPELLINGS.length, requests.map((r) => `${r.method} ${r.path}`).join(', '));
+    assert.equal(requests.length, 12 + SPELLINGS.length, requests.map((r) => `${r.method} ${r.path}`).join(', '));
     for (const r of requests) {
         const extra = Object.keys(r.headers)
             .filter((name) => !ADMITTED.has(name) && !name.startsWith('sec-') && !name.startsWith('proxy-'));
@@ -413,6 +429,10 @@ async function answer(route) {
     }
     if (url.pathname === '/9.9.9.9') {
         return json(429, { error: 'rate limit exceeded' }, { 'retry-after': '7' });
+    }
+    // Never answered, for a call to be canceled while it waits.
+    if (url.pathname === '/45.83.91.250') {
+        return;
     }
     if (url.pathname === `/${CAPPED}`) {
         return json(200, capped(CAPPED));

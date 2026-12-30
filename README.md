@@ -283,6 +283,16 @@ const client = new InternetData({ apiKey: 'your-api-key', timeoutMs: 10_000 });
 const result = await client.lookup('146.70.116.130', { timeoutMs: 2000 });
 ```
 
+Every call that makes a request takes a `signal` in its options too, the sign-in ones included, for an answer nobody wants any more:
+
+```js
+const controller = new AbortController();
+closeButton.addEventListener('click', () => controller.abort());
+const answer = await client.lookup('146.70.116.130', { signal: controller.signal });
+```
+
+Aborting it rejects the call with the signal's `reason` and ends its request and retries, and a batch sends none of the chunks still waiting. A lookup that another part of the page is waiting on as well goes on for that part.
+
 ### Sign in with OAuth (authorization code)
 
 An app or an extension that can take a browser redirect signs the person in there, with a PKCE pair made for that one sign-in:
