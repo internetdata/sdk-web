@@ -1,6 +1,6 @@
 import { isLookup } from './shapes.js';
 import { strictEncode } from './transport.js';
-import { toResult, type LookupResponse, type Result } from './types.js';
+import { copyJson, copyResult, toResult, type LookupResponse, type Result } from './types.js';
 
 /**
  * A persistent tier behind the client's in-memory cache, for answers that should
@@ -69,7 +69,10 @@ export class StoreTier {
 
     async set(ip: string, agent: string | undefined, result: Result): Promise<void> {
         try {
-            await within(STORE_WAIT_MS, this.store.set(this.keyFor(ip, agent), result, lifeMs(result, this.ttlMs)));
+            // A copy, since a store may keep the object it is handed.
+            await within(
+                STORE_WAIT_MS, this.store.set(this.keyFor(ip, agent), copyResult(result), lifeMs(result, this.ttlMs)),
+            );
         } catch {
             // Costs a request on the next miss, nothing more.
         }
@@ -94,7 +97,8 @@ function readEntry(stored: unknown): Result | undefined {
         return undefined;
     }
     const raw = (stored as { raw?: unknown }).raw;
-    return isLookup(raw) ? toResult(raw as LookupResponse) : undefined;
+    // Copied, since what a store hands back may be the object it goes on holding.
+    return isLookup(raw) ? toResult(copyJson(raw as LookupResponse)) : undefined;
 }
 
 // What `value` settles to, or `UNANSWERED` once `ms` have passed without it.

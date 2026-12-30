@@ -120,8 +120,11 @@ test('concurrent misses for one address and user agent share one request', async
         client.lookupBatch([IP, OTHER], { userAgents: { [IP]: GOOGLEBOT } }),
     ]);
     assert.equal(o.requests.length, 4, 'one request per pair, the batch awaiting the Googlebot lookup');
-    assert.equal(answers[0], answers[1]);
-    assert.equal(answers[4].get(IP), answers[0]);
+    // One answer between them, each caller holding a copy.
+    assert.deepEqual(answers[1], answers[0]);
+    assert.deepEqual(answers[4].get(IP), answers[0]);
+    assert.notEqual(answers[1], answers[0]);
+    assert.notEqual(answers[4].get(IP), answers[0]);
     assert.equal(answers[2].userAgent.verdict, 'not_bot');
     assert.equal(answers[3].userAgent, undefined);
     const batch = o.requests.find((r) => r.body !== null);

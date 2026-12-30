@@ -175,6 +175,8 @@ const result2 = await client.lookup('146.70.116.130');
 console.log(result2.isTor);  // false, no API request, result was cached
 ```
 
+Each call gets an answer of its own, from the cache, a batch or a `store` alike, so changing one never changes what another call reads.
+
 You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1, and `max` is at most 16,777,216 (no more than 8,388,608 addresses are held, past which a full cache cannot reliably evict). Room for them is set aside when the client is built, so keep `max` near what you need:
 
 ```js

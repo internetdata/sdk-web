@@ -20,7 +20,7 @@ import {
     withoutClientOption, withRetry,
 } from './transport.js';
 import {
-    toAsnResult, toDomainResult, toResult, type AsnResult, type DomainLookupResponse, type DomainResult,
+    copyResult, toAsnResult, toDomainResult, toResult, type AsnResult, type DomainLookupResponse, type DomainResult,
     type LookupResponse, type Result,
 } from './types.js';
 
@@ -237,6 +237,7 @@ export class InternetData {
      * A bogon is answered locally and never reaches the network, one with a zone
      * (`fe80::1%eth0`) under the text as passed. Everything else is served, then
      * cached for this instance, and kept in the cache's `store` when it has one.
+     * Each call gets an answer of its own, so editing one changes no other.
      * Calls that miss the cache while a request for their address is in flight, a
      * batch's included, await that request rather than sending their own, and take
      * its answer, sent under the options of the call that led it. An IPv4-mapped
@@ -284,9 +285,10 @@ export class InternetData {
         if (this.cache === null) {
             return capped(await this.serve(addr, agent, options));
         }
-        return capped((await this.cache.fetch(cacheKey(addr, agent), {
+        // The cache's answer stays its own: every caller gets a copy.
+        return capped(copyResult((await this.cache.fetch(cacheKey(addr, agent), {
             context: () => this.answer(addr, agent, options),
-        }))!);
+        }))!));
     }
 
     // A miss in memory: the store's answer if it holds one, else the API's, kept.
@@ -604,12 +606,14 @@ function capped<R extends { capReached?: boolean }>(result: R): R {
 }
 
 // A batch entry's value: its answer, or the error it raises, as a failing address's is. Any other
-// error carries no `result`, so it reads as the one typed with it.
+// error carries no `result`, so it reads as the one typed with it. An answer is a copy: the cache
+// keeps the one it has, and two spellings of an address each get their own.
 function entryOf(value: Result | InternetDataError): Result | InternetDataError<Result> {
     if (value instanceof InternetDataError) {
         return value as InternetDataError<Result>;
     }
-    return value.capReached === true ? cappedError(value) : value;
+    const result = copyResult(value);
+    return result.capReached === true ? cappedError(result) : result;
 }
 
 interface Deferred<T> {

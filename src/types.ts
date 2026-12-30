@@ -265,23 +265,55 @@ const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof Doma
     cap_reached: 'capReached',
 };
 
+// The tables as lists, built once: a result is rebuilt on every read of the cache.
+const RESULT_ENTRIES = Object.entries(RESULT_NAMES);
+const ASN_RESULT_ENTRIES = Object.entries(ASN_RESULT_NAMES);
+const DOMAIN_RESULT_ENTRIES = Object.entries(DOMAIN_RESULT_NAMES);
+
 export function toResult(body: LookupResponse): Result {
-    return renamed<LookupResponse, Result>(body, RESULT_NAMES);
+    return renamed<LookupResponse, Result>(body, RESULT_ENTRIES);
+}
+
+/**
+ * An answer of the caller's own, so that editing it never reaches another caller of the same address. Its
+ * members are the objects of its own `raw`, as a served answer's are.
+ */
+export function copyResult(result: Result): Result {
+    return toResult(copyJson(result.raw));
+}
+
+// What JSON parses to, copied: several times faster than `structuredClone` on an answer.
+export function copyJson<T>(value: T): T {
+    if (typeof value !== 'object' || value === null) {
+        return value;
+    }
+    if (Array.isArray(value)) {
+        return value.map(copyJson) as T;
+    }
+    const out: Record<string, unknown> = { ...value as Record<string, unknown> };
+    for (const key in out) {
+        const member = out[key];
+        if (typeof member === 'object' && member !== null) {
+            out[key] = copyJson(member);
+        }
+    }
+    return out as T;
 }
 
 export function toAsnResult(body: AsnLookupResponse): AsnResult {
-    return renamed(body, ASN_RESULT_NAMES);
+    return renamed(body, ASN_RESULT_ENTRIES);
 }
 
 export function toDomainResult(body: DomainLookupResponse): DomainResult {
-    return renamed(body, DOMAIN_RESULT_NAMES);
+    return renamed(body, DOMAIN_RESULT_ENTRIES);
 }
 
-function renamed<W extends object, R extends { raw: W }>(body: W, names: Record<keyof W, string>): R {
+function renamed<W extends object, R extends { raw: W }>(body: W, names: [string, string][]): R {
     const out: Record<string, unknown> = {};
-    for (const [from, to] of Object.entries<string>(names)) {
-        if (from in body && body[from as keyof W] !== undefined) {
-            out[to] = body[from as keyof W];
+    for (const [from, to] of names) {
+        const value = body[from as keyof W];
+        if (value !== undefined) {
+            out[to] = value;
         }
     }
     out['raw'] = body;
