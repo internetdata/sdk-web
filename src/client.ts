@@ -65,8 +65,8 @@ export interface CacheOptions {
      * Where answers outlive this client: read after the in-memory cache misses and
      * before the network, and written after each answer the API serves. Bogons,
      * errors, `myIp` and `myEntitlement` are never stored. A `get` that has not
-     * answered within a second reads as a miss, and a `set` is waited for a
-     * second at most.
+     * answered within a second reads as a miss, a batch's reads have one second
+     * between them, and a `set` is waited for a second at most.
      */
     store?: CacheStore;
 }

@@ -301,44 +301,89 @@ test('a set that settles is done before the lookup answers', async () => {
     assert.equal(written.length, 3);
 });
 
-// A store that reads one key at a time answers the last of many long after the first was asked for.
-test('a batch keeps what a store holds, however long all of it takes to read', async () => {
-    const ips = Array.from({ length: 700 }, (_, i) => `146.70.${i >> 8}.${i & 255}`);
+const addresses = (count) => Array.from({ length: count }, (_, i) => `146.70.${i >> 8}.${i & 255}`);
+
+// A store holding an answer for each of `ips`.
+async function filled(ips) {
     const store = mapStore();
     await new InternetData({ fetch: api().fetch, cache: { store: store } }).lookupBatch(ips);
+    return store;
+}
 
-    let queue = Promise.resolve();
-    const get = (key) => {
-        const read = queue.then(() => new Promise((resolve) => setTimeout(() => resolve(store.entries.get(key)), 2)));
-        queue = read;
-        return read;
-    };
+// A batch over `get`, with how long it took and what it sent.
+async function timedBatch(ips, get) {
     const server = api();
     const client = new InternetData({ fetch: server.fetch, cache: { store: { get: get, set: () => {} } } });
-
     const started = Date.now();
-    const out = await client.lookupBatch(ips);
-
-    assert.ok(Date.now() - started > 1000, 'the reads took no longer than one wait');
+    const out = await soon(client.lookupBatch(ips));
     assert.equal(out.size, ips.length);
-    assert.deepEqual(server.state.paths, [], 'a stored answer was asked for again');
+    return { ms: Date.now() - started, sent: server.state.batched.flat() };
+}
+
+const after = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+
+// Its reads share one wait, however many there are and however the store answers them.
+test('a batch over a slow store takes what it can read in one second and asks for the rest', async () => {
+    const ips = addresses(2000);
+    const store = await filled(ips);
+    const queued = () => {
+        let queue = Promise.resolve();
+        return (key) => (queue = queue.then(() => after(2, store.entries.get(key))));
+    };
+    for (const [name, get] of [['200 ms a key', (key) => after(200, store.entries.get(key))],
+        ['a key at a time', queued()]]) {
+        const { ms, sent } = await timedBatch(ips, get);
+
+        assert.ok(ms >= 900 && ms < 2000, `${name}: ${ms} ms`);
+        assert.ok(sent.length > 0 && sent.length < ips.length, `${name}: ${sent.length} sent`);
+        // Read in the order asked, so what was read is the front of the list.
+        assert.deepEqual(sent, ips.slice(ips.length - sent.length), name);
+    }
 });
 
-test('a batch over a store that never answers waits for it once', async () => {
-    const ips = Array.from({ length: 700 }, (_, i) => `146.70.${i >> 8}.${i & 255}`);
+test('a batch has at most 100 reads in flight, and reads all a quick store holds', async () => {
+    const ips = addresses(700);
+    const store = await filled(ips);
+    let inFlight = 0;
+    let peak = 0;
+    const get = async (key) => {
+        peak = Math.max(peak, ++inFlight);
+        const value = await after(20, store.entries.get(key));
+        inFlight--;
+        return value;
+    };
+
+    const { sent } = await timedBatch(ips, get);
+
+    assert.equal(peak, 100);
+    assert.deepEqual(sent, [], 'a stored answer was asked for again');
+});
+
+test('reads that never answer cost a batch one wait, and the rest are still read', async () => {
+    const ips = addresses(700);
+    const store = await filled(ips);
+    const hung = ips.filter((_, i) => i % 100 === 0);
+    const get = (key) => (hung.some((ip) => key.endsWith(`:${ip}`)) ? never() : after(1, store.entries.get(key)));
+
+    const { ms, sent } = await timedBatch(ips, get);
+
+    assert.ok(ms < 1900, `${ms} ms`);
+    assert.deepEqual(sent, hung);
+});
+
+test('a batch over a store that never answers waits for it once', { timeout: 10_000 }, async () => {
+    const ips = addresses(700);
     let reads = 0;
     const get = () => {
         reads++;
         return never();
     };
-    const server = api();
-    const client = new InternetData({ fetch: server.fetch, cache: { store: { get: get, set: () => {} } } });
 
-    const out = await soon(client.lookupBatch(ips));
+    const { ms, sent } = await timedBatch(ips, get);
 
-    assert.equal(out.size, ips.length);
-    assert.equal(server.state.batched.flat().length, ips.length);
-    assert.equal(reads, 100, 'the reading went on past a group none of which answered');
+    assert.ok(ms < 1900, `${ms} ms`);
+    assert.equal(sent.length, ips.length);
+    assert.equal(reads, 100);
 });
 
 test('a get that answers well inside the second is used', async () => {
