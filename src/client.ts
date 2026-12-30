@@ -80,10 +80,10 @@ export interface Options {
     /**
      * Default `https://api.internetdata.io`. The `oauth` calls go to the apex
      * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. One holding
-     * a user or password is refused, since `fetch` sends nothing to it. So is an
-     * `@` past the host, which a password holding a raw `/`, `?` or `#` leaves
-     * there: write a literal one in a path as `%40`. One opening a later path
-     * segment, as in `/v1/@edge`, is taken as it is.
+     * a user or password is refused, since `fetch` sends nothing to it. So is any
+     * `@` past the host, in the path, query or fragment, which is where a password
+     * holding a raw `/`, `?` or `#` leaves one: write a literal `@` as `%40`, as
+     * in `/v1/%40edge`.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -170,7 +170,7 @@ export class InternetData {
             throw new InternetDataError(
                 'bad_request',
                 'baseUrl must not hold a user or password, which no request can carry, '
-                + 'and a literal @ in its path is written %40',
+                + 'or an @ past its host: write a literal @ as %40',
             );
         }
         // Looked up on each request rather than bound here, so a script that wraps
@@ -675,17 +675,17 @@ function holdsLogin(baseUrl: string): boolean {
 }
 
 // A password holding a raw `/`, `?` or `#` ends the host early: `https://alice:123/456@host` is the
-// host `alice` and port 123, where the key would go, with the `@` past it. A path may still open a
-// later segment with one, as in `/v1/@edge`, when nothing from there to the next `/` reads as a host.
+// host `alice` and port 123, where the key would go, with the `@` past it. So none is taken past the
+// host, wherever it is.
 function holdsStrayAt(baseUrl: string): boolean {
-    // As the URL parser reads it: no tab or newline, no blank at either end, and `\` ending a host.
-    const url = baseUrl.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
-        .replace(/\\/g, '/');
-    const past = url.replace(/^(?:[a-z][a-z\d+.-]*:\/*|\/\/+)[^/?#]*/i, '');
-    const path = past.split(/[?#]/, 1)[0]!;
-    return past.slice(path.length).includes('@') || path.replace(/^\/+/, '').split('/')
-        .some((segment, i) => segment.includes('@') && !(i > 0 && /^@[^.:@]*$/.test(segment)));
+    // As the URL parser reads it: no tab or newline, no leading blank, and `\` ending a host.
+    const url = baseUrl.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '').replace(/\\/g, '/');
+    return url.replace(HOST, '').includes('@');
 }
+
+// A web scheme and any slashes, or a `//`, and the host after them. Any other scheme opens a host only
+// with `://`, so `alice:/password@host` has none.
+const HOST = /^(?:(?:https?|wss?|ftp):\/*|[a-z][a-z\d+.-]*:\/\/|\/\/+)[^/?#]*/i;
 
 /**
  * The host the `oauth` calls go to: the apex, since the authorization server is

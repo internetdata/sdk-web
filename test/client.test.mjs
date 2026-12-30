@@ -774,8 +774,8 @@ test('every entitlement and lookup vocabulary case in the corpus comes back as s
 });
 
 // A password holding a raw `/`, `?` or `#` ends the host early, so `https://alice:123/456@host` named
-// the host `alice` and port 123, and the key was sent there.
-test('a base URL whose password holds a raw /, ? or # is refused, with nothing sent', () => {
+// the host `alice` and port 123, and the key was sent there. Any `@` past the host is refused.
+test('a base URL with a bare @ past its host is refused, with nothing sent', () => {
     const { baseUrlLogin } = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
     let sent = 0;
     const fetch = async () => {
@@ -786,7 +786,10 @@ test('a base URL whose password holds a raw /, ? or # is refused, with nothing s
         'https:\\\\alice:123\\456@api.internetdata.io', '//alice:123/456@api.internetdata.io',
         'https:alice:123/456@api.internetdata.io', 'alice:123/456@api.internetdata.io',
         'https:/\t/alice:123/456@api.internetdata.io', ' https://alice:123/456@api.internetdata.io',
-        'https://alice:123/456/@localhost:8080',
+        'https://alice:123/456/@localhost:8080', 'https://alice:s3\u2028/456@api.internetdata.io',
+        'https://api.internetdata.io/v1/@edge', 'https://api.internetdata.io/a@b', 'https://api.internetdata.io/@v1',
+        'https://api.internetdata.io?key=alice@123', 'https://api.internetdata.io#@123', '/proxy/@edge',
+        'proxy/@edge', 'alice:/123@internetdata.io',
     ];
     assert.ok(baseUrlLogin.refused.length > 0 && baseUrlLogin.accepted.length > 0);
     for (const baseUrl of [...baseUrlLogin.refused, ...spelled]) {
@@ -825,10 +828,10 @@ test('a base URL holding a user or password is refused when the client is built,
         assert.throws(() => new InternetData({ baseUrl: baseUrl, apiKey: 'k' }),
             (err) => err.kind === 'bad_request', `${baseUrl} with a key`);
     }
-    // An `@` anywhere but before the host is no login.
+    // None of these holds a login or an `@` past its host, where a literal one is written `%40`.
     for (const baseUrl of [
-        'https://api.internetdata.io/', 'http://127.0.0.1:8080/v1/@edge', 'https://@api.internetdata.io',
-        'http://[::1]:8080', '/proxy/@edge', 'proxy/@edge', 'localhost:8080',
+        'https://api.internetdata.io/', 'http://127.0.0.1:8080/v1/%40edge', 'https://@api.internetdata.io',
+        'http://[::1]:8080', '/proxy/%40edge', 'proxy/%40edge', 'localhost:8080',
     ]) {
         assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl }), baseUrl);
     }
