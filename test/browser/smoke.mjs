@@ -189,7 +189,8 @@ test('a zoned bogon is answered in the page, and what no request can carry is re
             ips: await refused(() => client.lookupBatch('8.8.8.8')),
             domain: await refused(() => client.lookupDomain()),
             address: await refused(() => client.lookup(`2606:4700:4700::1111%${lone}`)),
-            agent: await refused(() => client.lookup('146.70.116.130', { userAgent: lone })),
+            // Sent, as U+FFFD: a visitor's text never fails their lookup.
+            agent: (await client.lookup('146.70.116.130', { userAgent: lone })).ip,
             max: await refused(async () => new InternetData({ cache: { max: 2 ** 32 } })),
         };
     }, API);
@@ -199,10 +200,11 @@ test('a zoned bogon is answered in the page, and what no request can carry is re
         ips: 'bad_request: ips must be an array of address strings',
         domain: 'bad_request: domain must be a string',
         address: 'bad_request: ip must be well-formed Unicode, with no lone surrogate',
-        agent: 'bad_request: userAgent must be well-formed Unicode, with no lone surrogate',
+        agent: '146.70.116.130',
         max: 'bad_request: cache.max must be at most 16777216',
     });
-    assert.equal(requests.length, asked, 'something reached the network');
+    assert.deepEqual(requests.slice(asked).map((r) => new URL(r.url).search), ['?user_agent=%EF%BF%BD'],
+        'only the lookup with the agent reached the network');
 });
 
 test('a batch is one POST, keyed by address, its bogon answered locally', async () => {
@@ -382,9 +384,9 @@ test('an aborted signal rejects with its reason, before a request and during one
 });
 
 test('every request the client made stayed inside the CORS policy, and nothing else left', () => {
-    // The twelve the tests above make, and one for each group of IPv6 spellings, each once: nothing
+    // The thirteen the tests above make, and one for each group of IPv6 spellings, each once: nothing
     // retried or sent twice.
-    assert.equal(requests.length, 12 + SPELLINGS.length, requests.map((r) => `${r.method} ${r.path}`).join(', '));
+    assert.equal(requests.length, 13 + SPELLINGS.length, requests.map((r) => `${r.method} ${r.path}`).join(', '));
     for (const r of requests) {
         const extra = Object.keys(r.headers)
             .filter((name) => !ADMITTED.has(name) && !name.startsWith('sec-') && !name.startsWith('proxy-'));

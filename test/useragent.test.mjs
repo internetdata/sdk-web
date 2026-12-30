@@ -260,25 +260,36 @@ test('a verdict without its members is unreadable, and a new verdict comes back 
     assert.deepEqual((await client.lookup(IP, { userAgent: GOOGLEBOT })).userAgent, added);
 });
 
-// A lone surrogate has no UTF-8 form: the query encoder threw on it, which read as `network` after
-// every retry, and a batch sent it on.
-test('a user agent with a lone surrogate is refused before anything is sent', async () => {
+// A lone surrogate has no UTF-8 form: the query encoder throws on one, so it goes out as U+FFFD, as a
+// UTF-8 encoder writes it, in the query, in a batch's body and in the cache's store key alike.
+test('a lone surrogate in a user agent is sent as U+FFFD', async () => {
+    const high = String.fromCharCode(0xd800);
+    const low = String.fromCharCode(0xdc00);
+    const sent = 'Mozilla\ufffd/5.0 \ufffd';
+    // An address the lookup before has not cached under this agent.
+    const batched = '146.70.116.200';
+    const keys = [];
+    const store = { get: (key) => void keys.push(key), set: () => {} };
+    for (const [userAgent, userAgents] of [
+        [`Mozilla${high}/5.0 ${low}`, { [batched]: `Mozilla${high}/5.0 ${low}`, [OTHER]: low }],
+        [`Mozilla${low}/5.0 ${high}`, new Map([[batched, `Mozilla${low}/5.0 ${high}`], [OTHER, high]])],
+    ]) {
+        const o = origin();
+        const client = clientOn(o, { cache: { store: store } });
+        await client.lookup(IP, { userAgent: userAgent });
+        await client.myIp({ userAgent: userAgent });
+        await client.lookupBatch([batched, OTHER], { userAgents: userAgents });
+        assert.equal(o.requests[0].search, `?user_agent=${encodeURIComponent(sent)}`);
+        assert.equal(o.requests[1].search, o.requests[0].search);
+        assert.deepEqual(o.requests[2].body.user_agents, { [batched]: sent, [OTHER]: '\ufffd' });
+        // One text sent is one cache entry, whichever surrogate it came from.
+        await client.lookup(IP, { userAgent: sent });
+        assert.equal(o.requests.length, 3);
+    }
+    assert.ok(keys.length > 0 && keys.every((key) => key.includes('?user_agent=')), keys.join(', '));
+
     const o = origin();
     const client = clientOn(o);
-    for (const userAgent of [`Mozilla/5.0 ${String.fromCharCode(0xd800)}`, `${String.fromCharCode(0xdc00)}Mozilla`]) {
-        for (const [call, run] of [
-            ['lookup', () => client.lookup(IP, { userAgent: userAgent })],
-            ['a bogon', () => client.lookup('10.0.0.1', { userAgent: userAgent })],
-            ['myIp', () => client.myIp({ userAgent: userAgent })],
-            ['lookupBatch', () => client.lookupBatch([IP], { userAgents: { [IP]: userAgent } })],
-            ['a Map of agents', () => client.lookupBatch([IP], { userAgents: new Map([[IP, userAgent]]) })],
-        ]) {
-            await assert.rejects(run, (err) => err.kind === 'bad_request'
-                && err.message === 'userAgent must be well-formed Unicode, with no lone surrogate', call);
-        }
-    }
-    assert.equal(o.requests.length, 0);
-
     // A surrogate pair is one character, and is sent.
     const paired = `Mozilla/5.0 ${String.fromCodePoint(0x1f600)}`;
     await client.lookup(IP, { userAgent: paired });

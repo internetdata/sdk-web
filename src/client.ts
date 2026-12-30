@@ -121,8 +121,8 @@ export interface LookupOptions extends CallOptions {
      * The `User-Agent` of the client that came from this address. On a paid plan that includes
      * it, the answer's `userAgent` then names the agent it claims to be and whether
      * this address bears that out. The empty string sends none, and a longer one than the API's
-     * 1024 characters is sent whole for the API to cut. One holding a lone surrogate, which is
-     * not well-formed Unicode, is refused as `bad_request`.
+     * 1024 characters is sent whole for the API to cut. A lone surrogate in it, which has no
+     * UTF-8 form, is sent as U+FFFD.
      */
     userAgent?: string;
 }
@@ -860,7 +860,11 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
     return value;
 }
 
-/** The agent a call sends, `undefined` for none: the empty string is none, as the API reads `user_agent=`. */
+/**
+ * The agent a call sends, `undefined` for none: the empty string is none, as the API reads `user_agent=`.
+ * A lone surrogate has no UTF-8 form, so it becomes U+FFFD, as a UTF-8 encoder writes it: the text a
+ * visitor sent never fails their lookup.
+ */
 function checkUserAgent(userAgent: unknown): string | undefined {
     if (userAgent === undefined || userAgent === null || userAgent === '') {
         return undefined;
@@ -868,8 +872,7 @@ function checkUserAgent(userAgent: unknown): string | undefined {
     if (typeof userAgent !== 'string') {
         throw new InternetDataError('bad_request', `userAgent must be a string, got ${typeof userAgent}`);
     }
-    checkWellFormed('userAgent', userAgent);
-    return userAgent;
+    return userAgent.replace(/\p{Surrogate}/gu, '\ufffd');
 }
 
 // A lone surrogate has no UTF-8 form, so no request carries it as written. `isWellFormed` is newer
