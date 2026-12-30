@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.8.0 - 2026-12-30
+
+### Features
+
+- Cancel any call with an AbortSignal ([`2c7823a`](https://github.com/internetdata/sdk-web/commit/2c7823ad66666a0fe7419e874eb3fabeed6f4409))
+
+### Fixes
+
+- Refuse every bare @ past the base URL's host ([`8ea02af`](https://github.com/internetdata/sdk-web/commit/8ea02af64bf1d0b0a5e384d840c7097eb9514191))
+- Give each caller a copy of an answer, never the cached one ([`92e7f91`](https://github.com/internetdata/sdk-web/commit/92e7f914bf402a64e0363b97c1f2a36a506c893d))
+- Give a batch's store reads one wait between them, 100 at a time ([`1736238`](https://github.com/internetdata/sdk-web/commit/1736238f5fc10829e0b8f6b816a1cc70a8bc7e3b))
+- Send a lone surrogate in a user agent as U+FFFD instead of failing the lookup ([`1464078`](https://github.com/internetdata/sdk-web/commit/1464078a34451b4ac72b82a0deb361ff8141cba7))
+- Take the published spec of 2026-12-29: new words for a low ISP proxy confidence ([`426a73e`](https://github.com/internetdata/sdk-web/commit/426a73eaa9fabbf1ca10e4394f52bdfaa1bc3147))
+
 ## 2.7.1 - 2026-12-29
 
 ### Fixes
